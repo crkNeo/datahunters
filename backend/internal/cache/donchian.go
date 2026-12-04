@@ -120,6 +120,23 @@ const dcV6MaxSLPct = 10.0 // v6:停損離進場最多 10%
 
 const dcV7MaxRetailShift = 0.05 // v7:進場前 24h 散戶 log(多/空) 往同方向變動超過這個就不進
 
+// 唐奇安v8 = v6 + 提早保護:最大獲利到過 +3% → 停損移到 +0.2%(保本)、+5% → +2%、+8% → +4%,
+// 之後接 v6 的底線(+10% → +5.5% … +15% → +8%)與鎖利(+20% 鎖 55%、+30% 鎖 75%)。
+// 保護線只在每小時收盤後更新(用已收 K 的最大獲利),盤中只檢查有沒有碰到 —— 跟回測一致,
+// 不會因為盤中一根插針碰到 +3% 又回落就被保本洗掉。
+// 回測(v2 實際進場 11/09~12/03,670 筆,扣 0.1%):+567%、回落 −155%、勝率 66%
+// (v6 +228% / −347%);11/09~19、11/19~27、11/27~12/03 三段都比 v6 好;三道門檻各前後調整(10 組)都在 +556%~+634%(未扣費)。
+//
+// 唐奇安v9 = v8 + 進場只做「盤整夠窄」的突破:突破前 168 根(7 天)的最高 / 最低價差 ≤ 25%。
+// 回測(同上):327 筆、每筆 +1.18%(v8 +0.85%)、回落 −81%,三段都是正的(+333 / +24 / +28);門檻 20% 也三段都正。
+// 代價是單量少一半、≥ +20% 的大單變少(13 → 4)。
+var dcV8Lock = &dcLockSched{
+	Floor: []dcLockStep{{3, 0.2}, {5, 2}, {8, 4}, {10, 5.5}, {11, 6}, {12, 6.5}, {13, 7}, {14, 7.5}, {15, 8}},
+	Pct:   []dcLockStep{{20, 0.55}, {30, 0.75}},
+}
+
+const dcV9MaxWidthPct = 25.0 // v9:突破前 7 天通道寬度(最高 / 最低 − 1)上限 %
+
 const (
 	dcEntryN = 168 // 進場通道:前 168 根(7 天)
 	dcExitN  = 12  // 出場通道:前 12 根(12 小時)
@@ -144,6 +161,18 @@ func (s *Store) newDonchianV2Book() *microBook {
 func (s *Store) newDonchianV6Book() *microBook {
 	b := s.newDonchianBook()
 	b.name = "donchianv6"
+	return b
+}
+
+func (s *Store) newDonchianV8Book() *microBook {
+	b := s.newDonchianBook()
+	b.name = "donchianv8"
+	return b
+}
+
+func (s *Store) newDonchianV9Book() *microBook {
+	b := s.newDonchianBook()
+	b.name = "donchianv9"
 	return b
 }
 
@@ -184,16 +213,19 @@ func (s *Store) dcV3Universe() []string {
 // dcRunner 是一本唐奇安書 + 它的每小時排程與出場參數:exitN = 出場通道根數;chandK = 吊燈停利幾倍 ATR(0 = 沒有);
 // v3 = 用 v3 的進場(336 根 + 通道寬度 + 48h 停損冷卻)和長歷史;v4 = v2 + 進場濾網 + 漸進鎖利。
 type dcRunner struct {
-	b      *microBook
-	eng    *hourEngine
-	exitN  int
-	chandK float64
-	v3     bool
-	v4     bool         // v4 進場濾網
-	v5     bool         // v5 進場濾網
-	lock   *dcLockSched // 漸進鎖利階梯(nil = 沒有;v4 / v5 / v6)
-	slCap  float64      // 初始停損離進場最多幾 %(0 = 不限;v6 / v7)
-	retail bool         // v7:進場前 24h 散戶多空比往同方向擠就不進
+	b       *microBook
+	eng     *hourEngine
+	exitN   int
+	chandK  float64
+	v3      bool
+	v4      bool         // v4 進場濾網
+	v5      bool         // v5 進場濾網
+	lock    *dcLockSched // 漸進鎖利階梯(nil = 沒有;v4 / v5 / v6)
+	slCap   float64      // 初始停損離進場最多幾 %(0 = 不限;v6 / v7)
+	retail  bool         // v7:進場前 24h 散戶多空比往同方向擠就不進
+	atClose bool         // v8 / v9:鎖利 / 保護線只在每小時收盤後更新(盤中只檢查碰到沒有)
+	v9      bool         // v9 進場濾網:突破前 7 天通道寬度 ≤ 25%
+	retired bool         // 已停用(v4 / v5,2026-12-04):不再進場,持倉照常管理到出場
 }
 
 func (s *Store) dcRunners() []dcRunner {
@@ -208,16 +240,22 @@ func (s *Store) dcRunners() []dcRunner {
 		out = append(out, dcRunner{b: s.donchianV3Book, eng: s.dcEng3, exitN: dcV3ExitN, chandK: dcV3ChandK, v3: true})
 	}
 	if s.donchianV4Book != nil && s.dcEng4 != nil {
-		out = append(out, dcRunner{b: s.donchianV4Book, eng: s.dcEng4, exitN: dcExitN, chandK: dcATRK, v4: true, lock: dcV4Lock})
+		out = append(out, dcRunner{b: s.donchianV4Book, eng: s.dcEng4, exitN: dcExitN, chandK: dcATRK, v4: true, lock: dcV4Lock, retired: true})
 	}
 	if s.donchianV5Book != nil && s.dcEng5 != nil {
-		out = append(out, dcRunner{b: s.donchianV5Book, eng: s.dcEng5, exitN: dcExitN, chandK: dcATRK, v5: true, lock: dcV4Lock})
+		out = append(out, dcRunner{b: s.donchianV5Book, eng: s.dcEng5, exitN: dcExitN, chandK: dcATRK, v5: true, lock: dcV4Lock, retired: true})
 	}
 	if s.donchianV6Book != nil && s.dcEng6 != nil {
 		out = append(out, dcRunner{b: s.donchianV6Book, eng: s.dcEng6, exitN: dcExitN, chandK: dcATRK, lock: dcV6Lock, slCap: dcV6MaxSLPct})
 	}
 	if s.donchianV7Book != nil && s.dcEng7 != nil {
 		out = append(out, dcRunner{b: s.donchianV7Book, eng: s.dcEng7, exitN: dcExitN, chandK: dcATRK, lock: dcV6Lock, slCap: dcV6MaxSLPct, retail: true})
+	}
+	if s.donchianV8Book != nil && s.dcEng8 != nil {
+		out = append(out, dcRunner{b: s.donchianV8Book, eng: s.dcEng8, exitN: dcExitN, chandK: dcATRK, lock: dcV8Lock, slCap: dcV6MaxSLPct, atClose: true})
+	}
+	if s.donchianV9Book != nil && s.dcEng9 != nil {
+		out = append(out, dcRunner{b: s.donchianV9Book, eng: s.dcEng9, exitN: dcExitN, chandK: dcATRK, lock: dcV8Lock, slCap: dcV6MaxSLPct, atClose: true, v9: true})
 	}
 	return out
 }
@@ -519,8 +557,9 @@ func (s *Store) dcTick(r dcRunner) {
 		log.Printf("⚠️ 策略[%s] 整點過了 10 分鐘還有 %d 個幣抓不到新的 1h K,這一小時放棄(這些幣這小時不會進場 / 不會用收盤出場)", b.name, r.eng.drop)
 		st.Drop, r.eng.drop = r.eng.drop, 0
 	}
-	enabled := s.StrategyEnabled(b.strat())
-	st.Disabled = !enabled
+	enabled := s.StrategyEnabled(b.strat()) && !r.retired
+	st.Disabled = !s.StrategyEnabled(b.strat())
+	st.Retired = r.retired
 	st.Calls++
 	defer s.dcSaveDiag(r)
 	opened, closedN, loads := 0, 0, 0
@@ -563,7 +602,11 @@ func (s *Store) dcTick(r dcRunner) {
 				px, outcome, at, upto, hit := dcExitScanP(open, closed, forming, r.exitN, r.chandK, r.lock)
 				dcExcursion(open, closed[:upto]) // 最大獲利 / 回撤只算到出場那根
 				if r.lock != nil {
-					open.LockExit = dcLockLevelS(open, open.MaxGain, r.lock)
+					if r.atClose { // 只用已收 K 的最大獲利(盤中插針不算),跟 dcExitScanP / 回測一致
+						open.LockExit = dcLockLevelS(open, dcClosedMFE(open, closed[:upto]), r.lock)
+					} else {
+						open.LockExit = dcLockLevelS(open, open.MaxGain, r.lock)
+					}
 				}
 				if hit {
 					closeTrade(open, px, outcome, at)
@@ -583,6 +626,8 @@ func (s *Store) dcTick(r dcRunner) {
 				sigFn = dcSignalV4
 			} else if r.v5 {
 				sigFn = dcSignalV5
+			} else if r.v9 {
+				sigFn = dcSignalV9
 			}
 			sig := closed[len(closed)-1]
 			dir, entry, sl, ok := sigFn(closed, forming)
@@ -660,6 +705,7 @@ type DCDiag struct {
 	Retail   int    `json:"retail"`   // 有訊號但散戶擠同邊(v7)
 	Boot     bool   `json:"boot"`     // 開機第一小時(只管持倉、不進場)
 	Disabled bool   `json:"disabled"` // 進場開關關閉
+	Retired  bool   `json:"retired"`  // 這個版本已停用(不再進場,持倉照常管理)
 	Calls    int    `json:"calls"`    // 這小時跑了幾輪
 	Err      string `json:"err,omitempty"`
 	At       int64  `json:"at"` // 最後更新時間 ms
@@ -808,6 +854,51 @@ func dcSignalV4(closed []exchange.Candle, forming *exchange.Candle) (dir string,
 		return "", 0, 0, false
 	}
 	return
+}
+
+// dcSignalV9:v2 的 168 根突破,再要求突破前 168 根(不含突破那根)的最高 / 最低價差 ≤ 25%(盤整夠窄才做)。
+func dcSignalV9(closed []exchange.Candle, forming *exchange.Candle) (dir string, entry, sl float64, ok bool) {
+	dir, entry, sl, ok = dcSignal(closed, forming)
+	if !ok {
+		return
+	}
+	if w := dcChanWidthPct(closed, dcEntryN); w <= 0 || w > dcV9MaxWidthPct {
+		return "", 0, 0, false
+	}
+	return
+}
+
+// dcChanWidthPct:最新一根已收 K 之前 n 根的(最高 / 最低 − 1)× 100。資料不足回 0。
+func dcChanWidthPct(closed []exchange.Candle, n int) float64 {
+	m := len(closed)
+	if m < n+1 {
+		return 0
+	}
+	hh, ll := closed[m-1-n].High, closed[m-1-n].Low
+	for _, c := range closed[m-1-n : m-1] {
+		hh, ll = max(hh, c.High), min(ll, c.Low)
+	}
+	if ll <= 0 {
+		return 0
+	}
+	return (hh/ll - 1) * 100
+}
+
+// dcClosedMFE:進場後(含進場那根)已收 K 的最大有利 %(多:最高價;空:最低價)。
+func dcClosedMFE(tr *PaperTrade, closed []exchange.Candle) float64 {
+	from := tr.OpenTime.UnixMilli()
+	m := 0.0
+	for _, c := range closed {
+		if c.Ts < from {
+			continue
+		}
+		fav := c.High
+		if tr.Dir == "short" {
+			fav = c.Low
+		}
+		m = max(m, pnl(tr.Dir, tr.Entry, fav))
+	}
+	return m
 }
 
 // dcSignalV5:v2 的 168 根突破,再要求「突破 K 全距 ≤ 2.5 × 突破前 ATR(24)」或「突破前 72 根順向漲跌 ≥ 15%」。
@@ -1013,7 +1104,7 @@ func (s *Store) DonchianMarkTick() {
 		if px == nil {
 			px = s.livePrices()
 		}
-		s.dcMarkBook(r.b, s.fillOpenPx(px, r.b), now, r.lock)
+		s.dcMarkBookX(r.b, s.fillOpenPx(px, r.b), now, r.lock, r.atClose)
 	}
 }
 
@@ -1024,6 +1115,12 @@ func (s *Store) dcMark(px map[string]float64, now time.Time) {
 
 // dcMarkBook:lock != nil(v4 / v5 / v6)時,用目前的最大獲利算鎖利停損,即時價碰到就以鎖利價出場。
 func (s *Store) dcMarkBook(b *microBook, px map[string]float64, now time.Time, lock *dcLockSched) {
+	s.dcMarkBookX(b, px, now, lock, false)
+}
+
+// dcMarkBookX:atClose = true(v8 / v9)時,鎖利 / 保護線用每小時收盤後算好的 tr.LockExit,
+// 不跟著盤中即時價的最大獲利往上調(跟回測一致)。
+func (s *Store) dcMarkBookX(b *microBook, px map[string]float64, now time.Time, lock *dcLockSched, atClose bool) {
 	if len(px) == 0 {
 		return
 	}
@@ -1043,7 +1140,11 @@ func (s *Store) dcMarkBook(b *microBook, px map[string]float64, now time.Time, l
 			tr.MaxDD = r2(g)
 		}
 		if lock != nil {
-			if lv := dcLockLevelS(tr, tr.MaxGain, lock); lv > 0 {
+			lv := tr.LockExit
+			if !atClose {
+				lv = dcLockLevelS(tr, tr.MaxGain, lock)
+			}
+			if lv > 0 {
 				tr.LockExit = lv
 				if (tr.Dir == "long" && p <= lv) || (tr.Dir == "short" && p >= lv) {
 					closeTrade(tr, lv, "lock", now)

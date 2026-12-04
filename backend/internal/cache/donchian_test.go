@@ -600,20 +600,21 @@ func TestDonchianV5Filter(t *testing.T) {
 }
 
 func TestDonchianV5Tick(t *testing.T) {
-	s, cs := dcStore(t, "AAA", func(cs []exchange.Candle) {
+	// v5 已停用(2026-12-04):有訊號也不進場,但既有持倉的鎖利出場照常
+	s, _ := dcStore(t, "AAA", func(cs []exchange.Candle) {
 		sig := &cs[len(cs)-2]
-		sig.High, sig.Close = 10.35, 10.3 // 突破 168 根高點 10.1,突破 K 小
+		sig.High, sig.Close = 10.35, 10.3 // 突破 168 根高點 10.1,突破 K 小(v5 會過)
 		cs[len(cs)-1].Open = 10.32
 	})
 	s.donchianV5Book = s.newDonchianV5Book()
 	s.dcEng5 = &hourEngine{seeded: true}
 	s.dcEng.seeded = true
 	s.DonchianTick()
-	if tr := s.donchianV5Book.trades; len(tr) != 1 || tr[0].ID != fmt.Sprintf("donchianv5|AAA|%d", cs[len(cs)-1].Ts) || tr[0].Entry != 10.32 {
-		t.Fatalf("v5 should enter: %+v", tr)
+	if tr := s.donchianV5Book.trades; len(tr) != 0 {
+		t.Fatalf("retired v5 must not enter: %+v", tr)
 	}
-	// 盤中:漲到 +20% 後跌破鎖利價(+8%)→ 鎖利出場
-	tr := s.donchianV5Book.trades[0]
+	tr := &PaperTrade{ID: "x", Coin: "AAA", Dir: "long", Entry: 10.32, SL: 9.5, Status: "open", OpenTime: time.Now().Add(-time.Hour)}
+	s.donchianV5Book.trades = []*PaperTrade{tr}
 	s.dcMarkBook(s.donchianV5Book, map[string]float64{"AAA": tr.Entry * 1.2}, time.Now(), dcV4Lock)
 	s.dcMarkBook(s.donchianV5Book, map[string]float64{"AAA": tr.Entry * 1.07}, time.Now(), dcV4Lock)
 	if tr.Status != "closed" || tr.Outcome != "lock" {
@@ -627,10 +628,10 @@ func TestDonchianLockCooldown(t *testing.T) {
 		sig.High, sig.Close = 10.35, 10.3
 		cs[len(cs)-1].Open = 10.32
 	})
-	s.donchianV5Book = s.newDonchianV5Book()
-	s.dcEng5 = &hourEngine{seeded: true}
+	s.donchianV6Book = s.newDonchianV6Book()
+	s.dcEng6 = &hourEngine{seeded: true}
 	s.dcEng.seeded = true
-	b := s.donchianV5Book
+	b := s.donchianV6Book
 	cur := cs[len(cs)-1].Ts
 	// 同方向 3 小時前鎖利出場 → 不進
 	b.trades = []*PaperTrade{{ID: "a", Coin: "AAA", Dir: "long", Status: "closed", Outcome: "lock", CloseTime: tptr(time.UnixMilli(cur - 3*dcBarMs))}}
@@ -640,14 +641,14 @@ func TestDonchianLockCooldown(t *testing.T) {
 	}
 	// 一般出場(通道)不冷卻 → 進
 	b.trades = []*PaperTrade{{ID: "a", Coin: "AAA", Dir: "long", Status: "closed", Outcome: "channel", CloseTime: tptr(time.UnixMilli(cur - 3*dcBarMs))}}
-	s.dcEng5.bucket = 0
+	s.dcEng6.bucket = 0
 	s.DonchianTick()
 	if len(b.trades) != 2 {
 		t.Fatalf("channel exit has no cooldown, got %d", len(b.trades))
 	}
 	// 49 小時前鎖利出場 → 冷卻過了 → 進
 	b.trades = []*PaperTrade{{ID: "a", Coin: "AAA", Dir: "long", Status: "closed", Outcome: "lock", CloseTime: tptr(time.UnixMilli(cur - 49*dcBarMs))}}
-	s.dcEng5.bucket = 0
+	s.dcEng6.bucket = 0
 	s.DonchianTick()
 	if len(b.trades) != 2 {
 		t.Fatalf("after 48h cooldown re-entry is allowed, got %d", len(b.trades))
@@ -831,5 +832,91 @@ func TestDonchianTickIsolatesPanicAndDiag(t *testing.T) {
 	d := s.donchianV6Book.dcDiag
 	if d == nil || d.Coins != 1 || d.Done != 1 || d.Sigs != 1 || d.Entered != 1 || d.Boot || d.Disabled {
 		t.Fatalf("v6 diag: %+v", d)
+	}
+}
+
+func TestDonchianV8EarlyFloor(t *testing.T) {
+	tr := &PaperTrade{Dir: "long", Entry: 100, SL: 90}
+	for _, c := range []struct{ mfe, want float64 }{
+		{2.9, 0}, {3, 100.2}, {4.9, 100.2}, {5, 102}, {8, 104}, {10, 105.5}, {15, 108}, {20, 111}, {40, 130},
+	} {
+		if got := dcLockLevelS(tr, c.mfe, dcV8Lock); math.Abs(got-c.want) > 1e-9 {
+			t.Fatalf("v8 lock at mfe %v: got %v want %v", c.mfe, got, c.want)
+		}
+	}
+	sh := &PaperTrade{Dir: "short", Entry: 100, SL: 110}
+	if got := dcLockLevelS(sh, 5, dcV8Lock); math.Abs(got-98) > 1e-9 {
+		t.Fatalf("short +5%% → stop at 98, got %v", got)
+	}
+}
+
+func TestDonchianV8LockAtClose(t *testing.T) {
+	// 盤中碰到 +3.5% 又回到 +0.1%:v8(收盤後才更新)不出場;v6 式(盤中即時)的同一套階梯會出場
+	mk := func() (*microBook, *PaperTrade) {
+		b := &microBook{name: "donchianv8"}
+		tr := &PaperTrade{ID: "x", Coin: "AAA", Dir: "long", Entry: 100, SL: 90, Status: "open", OpenTime: time.Now().Add(-2 * time.Hour)}
+		b.trades = []*PaperTrade{tr}
+		return b, tr
+	}
+	s := &Store{}
+	b, tr := mk()
+	s.dcMarkBookX(b, map[string]float64{"AAA": 103.5}, time.Now(), dcV8Lock, true)
+	s.dcMarkBookX(b, map[string]float64{"AAA": 100.1}, time.Now(), dcV8Lock, true)
+	if tr.Status != "open" {
+		t.Fatalf("atClose: intrabar spike must not arm the floor: %+v", tr)
+	}
+	b2, tr2 := mk()
+	s.dcMarkBookX(b2, map[string]float64{"AAA": 103.5}, time.Now(), dcV8Lock, false)
+	s.dcMarkBookX(b2, map[string]float64{"AAA": 100.1}, time.Now(), dcV8Lock, false)
+	if tr2.Status != "closed" || tr2.Outcome != "lock" {
+		t.Fatalf("live-lock variant should exit at +0.2%%: %+v", tr2)
+	}
+	// 收盤後算好的保護線(已收 K 的最大獲利 +3.5% → +0.2%)生效後,盤中碰到就出
+	closed := []exchange.Candle{{Ts: tr.OpenTime.UnixMilli(), Open: 100, High: 103.5, Low: 99.5, Close: 101}}
+	tr.LockExit = dcLockLevelS(tr, dcClosedMFE(tr, closed), dcV8Lock)
+	if math.Abs(tr.LockExit-100.2) > 1e-9 {
+		t.Fatalf("closed-bar MFE floor: %v", tr.LockExit)
+	}
+	s.dcMarkBookX(b, map[string]float64{"AAA": 100.1}, time.Now(), dcV8Lock, true)
+	if tr.Status != "closed" || tr.Outcome != "lock" || math.Abs(tr.Cur-100.2) > 1e-9 {
+		t.Fatalf("armed floor should exit at +0.2%%: %+v", tr)
+	}
+}
+
+func TestDonchianV9WidthAndRetired(t *testing.T) {
+	// 突破前 7 天:窄盤整(9.2~10.8,寬 17%)→ v9 進;v4 / v5 已停用 → 不進
+	s, _ := dcStore(t, "AAA", func(cs []exchange.Candle) {
+		for i := range cs[:len(cs)-1] {
+			cs[i].High, cs[i].Low = 10.8, 9.2
+		}
+		sig := &cs[len(cs)-2]
+		sig.High, sig.Close = 11.5, 11
+		cs[len(cs)-1].Open = 11
+	})
+	closed := func() []exchange.Candle { c, _, _ := s.hourBars("AAA", time.Now()); return c }()
+	if w := dcChanWidthPct(closed, dcEntryN); math.Abs(w-(10.8/9.2-1)*100) > 1e-9 {
+		t.Fatalf("width %v", w)
+	}
+	s.donchianBook = nil
+	s.donchianV9Book, s.dcEng9 = s.newDonchianV9Book(), &hourEngine{seeded: true}
+	s.donchianV4Book, s.dcEng4 = s.newDonchianV4Book(), &hourEngine{seeded: true}
+	s.donchianV5Book, s.dcEng5 = s.newDonchianV5Book(), &hourEngine{seeded: true}
+	s.DonchianTick()
+	if len(s.donchianV9Book.trades) != 1 {
+		t.Fatalf("v9 should enter a narrow-range breakout")
+	}
+	if len(s.donchianV4Book.trades) != 0 || len(s.donchianV5Book.trades) != 0 {
+		t.Fatalf("retired v4 / v5 must not enter")
+	}
+	if d := s.donchianV4Book.dcDiag; d == nil || !d.Retired {
+		t.Fatalf("v4 diag should say retired: %+v", d)
+	}
+	// 寬盤整(> 25%)→ v9 不進
+	wide := append([]exchange.Candle(nil), closed...)
+	for i := len(wide) - 100; i < len(wide)-1; i++ {
+		wide[i].Low = 5
+	}
+	if _, _, _, ok := dcSignalV9(wide, nil); ok {
+		t.Fatalf("wide range must not pass v9")
 	}
 }

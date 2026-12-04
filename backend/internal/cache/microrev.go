@@ -1290,6 +1290,14 @@ func (s *Store) ClearStrategy(book string, closedOnly bool) bool {
 		s.donchianV7Book.mu.Lock()
 		s.donchianV7Book.trades = keepIf(s.donchianV7Book.trades, closedOnly)
 		s.donchianV7Book.mu.Unlock()
+	case "donchianv8":
+		s.donchianV8Book.mu.Lock()
+		s.donchianV8Book.trades = keepIf(s.donchianV8Book.trades, closedOnly)
+		s.donchianV8Book.mu.Unlock()
+	case "donchianv9":
+		s.donchianV9Book.mu.Lock()
+		s.donchianV9Book.trades = keepIf(s.donchianV9Book.trades, closedOnly)
+		s.donchianV9Book.mu.Unlock()
 	case "volbrk":
 		s.volBrkBook.mu.Lock()
 		s.volBrkBook.trades = keepIf(s.volBrkBook.trades, closedOnly)
@@ -1372,5 +1380,7 @@ func (s *Store) DonchianV4State() PaperState { return s.microState(s.donchianV4B
 func (s *Store) DonchianV5State() PaperState { return s.microState(s.donchianV5Book) }
 func (s *Store) DonchianV6State() PaperState { return s.microState(s.donchianV6Book) }
 func (s *Store) DonchianV7State() PaperState { return s.microState(s.donchianV7Book) }
+func (s *Store) DonchianV8State() PaperState { return s.microState(s.donchianV8Book) }
+func (s *Store) DonchianV9State() PaperState { return s.microState(s.donchianV9Book) }
 func (s *Store) VolBrkState() PaperState     { return s.microState(s.volBrkBook) }
 func (s *Store) SMCV2State() PaperState      { return s.microState(s.smcV2Books...) }

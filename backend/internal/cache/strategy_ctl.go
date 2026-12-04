@@ -16,7 +16,7 @@ import (
 //   3. manual exit of an open trade at market, recorded as 動能衰弱 (momdead).
 
 // allStrategies is the canonical strategy set for the admin 開關 UI.
-var allStrategies = []string{"main", "gamble", "emaonly", "conv", "bollema", "pulsarv3", "pulsarv12", "pulsarv13", "donchian", "donchianv2", "donchianv3", "donchianv4", "donchianv5", "donchianv6", "donchianv7", "volbrk", "orderblockv2", "newsalpha"}
+var allStrategies = []string{"main", "gamble", "emaonly", "conv", "bollema", "pulsarv3", "pulsarv12", "pulsarv13", "donchian", "donchianv2", "donchianv3", "donchianv4", "donchianv5", "donchianv6", "donchianv7", "donchianv8", "donchianv9", "volbrk", "orderblockv2", "newsalpha"}
 
 // StratCfg is the admin-editable per-strategy tuning, persisted as one JSON blob
 // in site_config ("strat_cfg"). Every field is seeded from stratDefaults — which
@@ -102,6 +102,9 @@ var stratDefaults = map[string]StratCfg{
 	"donchianv6": {Tags: []string{"趨勢", "通道突破", "保住獲利", "鎖利", "多空", "1h"}, ExitMode: "single"},
 	// 唐奇安v7:v6 + 進場前 24h 散戶多空比往同方向擠就不進(donchian.go)。
 	"donchianv7": {Tags: []string{"趨勢", "通道突破", "保住獲利", "鎖利", "散戶情緒", "多空", "1h"}, ExitMode: "single"},
+	// 唐奇安v8:v6 + 提早保護(donchian.go)。唐奇安v9:v8 + 盤整夠窄才進。
+	"donchianv8": {Tags: []string{"趨勢", "通道突破", "保住獲利", "鎖利", "多空", "1h"}, ExitMode: "single"},
+	"donchianv9": {Tags: []string{"趨勢", "通道突破", "盤整突破", "保住獲利", "鎖利", "多空", "1h"}, ExitMode: "single"},
 	"volbrk":     {Tags: []string{"日內", "波動突破", "多單", "換日平倉"}, ExitMode: "single"},
 	// 消息雷達模擬單:單段止盈 / 止損(依消息分類固定 %),最多持有 1 小時。
 	"newsalpha": {Tags: []string{"消息面", "資訊落差", "多空"}, ExitMode: "single"},
@@ -510,6 +513,14 @@ func (s *Store) ManualExit(book, id string) bool {
 		s.donchianV7Book.mu.Lock()
 		done = closeIn(s.donchianV7Book.trades)
 		s.donchianV7Book.mu.Unlock()
+	case "donchianv8":
+		s.donchianV8Book.mu.Lock()
+		done = closeIn(s.donchianV8Book.trades)
+		s.donchianV8Book.mu.Unlock()
+	case "donchianv9":
+		s.donchianV9Book.mu.Lock()
+		done = closeIn(s.donchianV9Book.trades)
+		s.donchianV9Book.mu.Unlock()
 	case "volbrk":
 		s.volBrkBook.mu.Lock()
 		done = closeIn(s.volBrkBook.trades)

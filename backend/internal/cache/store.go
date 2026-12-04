@@ -158,6 +158,8 @@ type Store struct {
 	donchianV5Book *microBook                   // 唐奇安v5:v2 + 進場二選一(突破 K ≤ 2.5×ATR 或前 72h ≥ 15%)+ 漸進鎖利
 	donchianV6Book *microBook                   // 唐奇安v6:v2 進場 + 停損上限 10% + v6 鎖利(到 +10% 鎖 +5.5% 起)
 	donchianV7Book *microBook                   // 唐奇安v7:v6 + 進場前 24h 散戶多空比往同方向擠就不進
+	donchianV8Book *microBook                   // 唐奇安v8:v6 + 提早保護(+3% 保本、+5% 鎖 2%、+8% 鎖 4%)
+	donchianV9Book *microBook                   // 唐奇安v9:v8 + 突破前 7 天通道寬度 ≤ 25% 才進
 	dcV3Hist       map[string][]exchange.Candle // 唐奇安v3 每個幣的長 1h 歷史(只在 ticker goroutine 用)
 	volBrkBook     *microBook                   // 波動突破:UTC 日開盤 + 0.5×前日振幅觸價做多、換日平倉 (volbrk.go)
 	dcEng, vbEng   *hourEngine                  // 上面兩本的每小時排程狀態
@@ -167,6 +169,8 @@ type Store struct {
 	dcEng5         *hourEngine                  // 唐奇安v5 的每小時排程狀態
 	dcEng6         *hourEngine                  // 唐奇安v6 的每小時排程狀態
 	dcEng7         *hourEngine                  // 唐奇安v7 的每小時排程狀態
+	dcEng8         *hourEngine                  // 唐奇安v8 的每小時排程狀態
+	dcEng9         *hourEngine                  // 唐奇安v9 的每小時排程狀態
 	dcHourMu       sync.Mutex                   // 保護下面兩個
 	dcHourBkt      int64                        // dcHourBars 是哪一小時的
 	dcHourBars     map[string][]exchange.Candle // 這一小時已抓到的 1h K(hourBars,各唐奇安版本 / 波動突破 / 型態掃描共用)
@@ -325,8 +329,10 @@ func NewStore(coins []string) *Store {
 	s.donchianV5Book = s.newDonchianV5Book()
 	s.donchianV6Book = s.newDonchianV6Book()
 	s.donchianV7Book = s.newDonchianV7Book()
+	s.donchianV8Book = s.newDonchianV8Book()
+	s.donchianV9Book = s.newDonchianV9Book()
 	s.volBrkBook = s.newVolBrkBook()
-	s.dcEng, s.vbEng, s.dcEng2, s.dcEng3, s.dcEng4, s.dcEng5, s.dcEng6, s.dcEng7 = &hourEngine{}, &hourEngine{}, &hourEngine{}, &hourEngine{}, &hourEngine{}, &hourEngine{}, &hourEngine{}, &hourEngine{}
+	s.dcEng, s.vbEng, s.dcEng2, s.dcEng3, s.dcEng4, s.dcEng5, s.dcEng6, s.dcEng7, s.dcEng8, s.dcEng9 = &hourEngine{}, &hourEngine{}, &hourEngine{}, &hourEngine{}, &hourEngine{}, &hourEngine{}, &hourEngine{}, &hourEngine{}, &hourEngine{}, &hourEngine{}
 	s.ptStore = newPatternStore()
 	s.newsBook = newNewsAlphaBook()
 	s.initNewsAlpha()
@@ -364,6 +370,8 @@ func NewStore(coins []string) *Store {
 		s.donchianV5Book.trades = db.loadTrades("donchianv5")
 		s.donchianV6Book.trades = db.loadTrades("donchianv6")
 		s.donchianV7Book.trades = db.loadTrades("donchianv7")
+		s.donchianV8Book.trades = db.loadTrades("donchianv8")
+		s.donchianV9Book.trades = db.loadTrades("donchianv9")
 		s.volBrkBook.trades = db.loadTrades("volbrk")
 		s.newsBook.trades = db.loadTrades("newsalpha")
 		s.news.events = db.loadRecentNews(naKeepEvents)
