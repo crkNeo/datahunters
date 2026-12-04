@@ -134,9 +134,19 @@ func (s *Store) tagEntry(b *microBook, tr *PaperTrade, cs []exchange.Candle) {
 			b4h = r
 		}
 	}
+	var b24, rsi float64
+	if n := len(cs); n > 0 {
+		if r, ok := s.btcRetAt(cs[n-1].Ts, 96); ok {
+			b24 = r
+		}
+		if r := rsiSimple(cs, 14); r >= 0 {
+			rsi = r
+		}
+	}
 	b.mu.Lock()
 	tags.apply(tr)
 	tr.High24Dist, tr.BTC4h = round2(d24), round2(b4h)
+	tr.BTC24h, tr.RSI14 = round2(b24), round2(rsi)
 	b.mu.Unlock()
 	s.tagRegime(b, tr) // EMA200 / 大盤環境(regime.go)
 }

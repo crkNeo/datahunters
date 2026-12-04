@@ -393,7 +393,10 @@ func surgeV13Why(cs []exchange.Candle) string {
 func fmtBTCKey(ts int64) string { return fmt.Sprintf("BTC|15m|200|at%d", ts) }
 
 // btc4hAt:BTC 在 ts 那根 15m(含)收盤,相對 16 根前收盤的漲跌 %。ok=false:抓不到 / 對不上。
-func (s *Store) btc4hAt(ts int64) (float64, bool) {
+func (s *Store) btc4hAt(ts int64) (float64, bool) { return s.btcRetAt(ts, 16) }
+
+// btcRetAt:BTC 在 ts 那根 15m(含)收盤,相對 back 根前收盤的漲跌 %(16 = 4h、96 = 24h)。
+func (s *Store) btcRetAt(ts int64, back int) (float64, bool) {
 	if s.candleCache == nil {
 		return 0, false
 	}
@@ -408,12 +411,12 @@ func (s *Store) btc4hAt(ts int64) (float64, bool) {
 		return 0, false
 	}
 	cs := v.([]exchange.Candle)
-	for j := len(cs) - 1; j >= 16; j-- {
+	for j := len(cs) - 1; j >= back; j-- {
 		if cs[j].Ts == ts {
-			if cs[j-16].Close <= 0 {
+			if cs[j-back].Close <= 0 {
 				return 0, false
 			}
-			return (cs[j].Close/cs[j-16].Close - 1) * 100, true
+			return (cs[j].Close/cs[j-back].Close - 1) * 100, true
 		}
 	}
 	return 0, false
@@ -423,6 +426,69 @@ func (s *Store) btc4hAt(ts int64) (float64, bool) {
 func (s *Store) pulsarV13Gate(coin string, cs []exchange.Candle) bool {
 	r, ok := s.btc4hAt(cs[len(cs)-1].Ts)
 	return ok && r <= 0
+}
+
+// 脈衝星v14 = 脈衝星(v3)的收盤訊號,只在「大盤偏弱、這個幣還沒過熱」時做,給比較大的空間:
+//
+//	① BTC 前 24h(96 根 15m,收盤對收盤)跌 ≥ 0.8%(pulsarV14Gate;抓不到 BTC 就不進)
+//	② 這個幣 RSI(14)≤ 66(簡單平均版:最近 14 根漲跌的平均,跟回測一致)
+//	出場:止損同 v3(R);止盈 = 進場 + 1.5R 一次全出;8h(32 根)逾時;冷卻 4h
+//
+// 回測(2026-12-04,v3 8/28~12/04 + v12 10/04~12/04 的訊號,15m K 線重播,扣 0.1%):
+// 用 v3 8~10 月找、其他資料檢驗 —— v3 11~12 月 163 筆 +0.33%/筆、v12 11~12 月 356 筆 +0.28%/筆、
+// v13 實盤同期 34 筆 +0.67%/筆;以 R 計每筆 +0.03~0.13R,五份資料都是正的;
+// 門檻(BTC −0.5~−1.6%、RSI 60~72)換掉大多仍為正。同期 v13 規則在新資料上 −0.12%~+0.31%。
+const (
+	v14BTC24Max = -0.8 // ① BTC 前 24h 漲跌 % 上限
+	v14RSIMax   = 66.0 // ② RSI(14) 上限
+	v14TPR      = 1.5  // 止盈 = 1.5R
+)
+
+// rsiSimple:最後 n 根(含最後一根)收盤漲跌的簡單平均 RSI。資料不足回 −1。
+func rsiSimple(cs []exchange.Candle, n int) float64 {
+	m := len(cs)
+	if m < n+1 {
+		return -1
+	}
+	var g, l float64
+	for i := m - n; i < m; i++ {
+		d := cs[i].Close - cs[i-1].Close
+		if d > 0 {
+			g += d
+		} else {
+			l -= d
+		}
+	}
+	if l == 0 {
+		return 100
+	}
+	return 100 - 100/(1+g/l)
+}
+
+// surgeV14Signal:v3 訊號 + ②,止盈改成 1.5R(一次全出)。
+func surgeV14Signal(cs []exchange.Candle) (dir string, entry, sl, tp float64, ok bool) {
+	dir, entry, sl, _, ok = surgeV3Signal(cs)
+	if !ok {
+		return
+	}
+	if r := rsiSimple(cs, 14); r < 0 || r > v14RSIMax || entry <= sl {
+		return "", 0, 0, 0, false
+	}
+	return dir, entry, sl, roundPx(entry + v14TPR*(entry-sl)), true
+}
+
+// surgeV14Why:給 log 的子原因。
+func surgeV14Why(cs []exchange.Candle) string {
+	if _, _, _, _, ok := surgeV3Signal(cs); !ok {
+		return surgeV3Why(cs)
+	}
+	return "RSI過熱"
+}
+
+// pulsarV14Gate:① BTC 前 24h 跌 ≥ 0.8%(抓不到 BTC 就不進)。
+func (s *Store) pulsarV14Gate(coin string, cs []exchange.Candle) bool {
+	r, ok := s.btcRetAt(cs[len(cs)-1].Ts, 96)
+	return ok && r <= v14BTC24Max
 }
 
 // surgeV3Core 是 v3 的進場本體。fastCap=true(脈衝星v11)時,只有「止損可行性上限」改用
@@ -1196,6 +1262,8 @@ func (s *Store) PulsarV12Tick()     { s.microTick(s.pulsarV12Book) }
 func (s *Store) PulsarV12MarkTick() { s.microMarkTick(s.pulsarV12Book) }
 func (s *Store) PulsarV13Tick()     { s.microTick(s.pulsarV13Book) }
 func (s *Store) PulsarV13MarkTick() { s.microMarkTick(s.pulsarV13Book) }
+func (s *Store) PulsarV14Tick()     { s.microTick(s.pulsarV14Book) }
+func (s *Store) PulsarV14MarkTick() { s.microMarkTick(s.pulsarV14Book) }
 
 // PulsarIntraTick:脈衝星v12 盤中進場(見 microIntraTick)。
 func (s *Store) PulsarIntraTick() { s.microIntraTick(s.pulsarV12Book) }
@@ -1262,6 +1330,10 @@ func (s *Store) ClearStrategy(book string, closedOnly bool) bool {
 		s.pulsarV13Book.mu.Lock()
 		s.pulsarV13Book.trades = keepIf(s.pulsarV13Book.trades, closedOnly)
 		s.pulsarV13Book.mu.Unlock()
+	case "pulsarv14":
+		s.pulsarV14Book.mu.Lock()
+		s.pulsarV14Book.trades = keepIf(s.pulsarV14Book.trades, closedOnly)
+		s.pulsarV14Book.mu.Unlock()
 	case "donchian":
 		s.donchianBook.mu.Lock()
 		s.donchianBook.trades = keepIf(s.donchianBook.trades, closedOnly)
@@ -1373,6 +1445,7 @@ func (s *Store) BollEMAState() PaperState    { return s.microState(s.bollEMABook
 func (s *Store) PulsarV3State() PaperState   { return s.microState(s.pulsarV3Book) }
 func (s *Store) PulsarV12State() PaperState  { return s.microState(s.pulsarV12Book) }
 func (s *Store) PulsarV13State() PaperState  { return s.microState(s.pulsarV13Book) }
+func (s *Store) PulsarV14State() PaperState  { return s.microState(s.pulsarV14Book) }
 func (s *Store) DonchianState() PaperState   { return s.microState(s.donchianBook) }
 func (s *Store) DonchianV2State() PaperState { return s.microState(s.donchianV2Book) }
 func (s *Store) DonchianV3State() PaperState { return s.microState(s.donchianV3Book) }
