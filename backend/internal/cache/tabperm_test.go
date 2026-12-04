@@ -11,7 +11,7 @@ func TestTabDefaultsMatchOldHardcodedRoles(t *testing.T) {
 	for tab, want := range map[string]string{
 		"ranking": "public", "funding": "public", "sectors": "public",
 		"oi": "member", "signals": "member", "radar": "member", "scorelog": "member",
-		"paper": "vip", "emaonly": "vip", "conv": "vip", "sr": "vip", "pulsarv3": "vip",
+		"paper": "vip", "emaonly": "vip", "conv": "vip", "sr": "vip", "pulsarv12": "vip", "pulsarv3": "admin", // 2026-12-04:v12 升 VIP、v3 撤回管理員
 		"gamble": "admin", "bollema": "admin", "polyscout": "admin", // 超新星移管理員、跟單篩選為管理員
 		"admin": "admin", "referral": "admin",
 	} {

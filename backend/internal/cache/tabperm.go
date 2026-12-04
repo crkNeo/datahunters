@@ -57,13 +57,13 @@ var tabMeta = []struct {
 	{"conv", "冥王星", "vip", false},
 	{"sr", "支撐壓力", "vip", false},
 	{"ema200", "EMA200 穿越", "vip", false},
-	{"pulsarv3", "脈衝星", "vip", false}, // 由觀察書晉升 VIP,更名為「脈衝星」
+	{"pulsarv12", "脈衝星", "vip", false}, // 2026-12-04:脈衝星v12 升上 VIP,更名為「脈衝星」
 	// 策略觀察書(預設管理員,可視需要開放給 VIP)
 	{"gamble", "超新星", "admin", false},
 	{"bollema", "海王星", "admin", false},
 	{"srmtf", "反轉訊號", "admin", false},
 	{"surge", "爆量脈搏", "admin", false},
-	{"pulsarv12", "脈衝星v12", "admin", false},
+	{"pulsarv3", "脈衝星v3", "admin", false},   // 2026-12-04:原 VIP「脈衝星」撤回管理員區,更名為「脈衝星v3」
 	{"pulsarv13", "脈衝星v13", "admin", false}, // v3 訊號只做跌深強勢反彈,0.75R 全出
 	{"pulsarv14", "脈衝星v14", "admin", false}, // v3 訊號 + BTC 24h 跌 + RSI 沒過熱,1.5R 全出
 	{"donchian", "唐奇安", "admin", false},     // 長通道突破(1h,多空)
@@ -113,6 +113,21 @@ func (s *Store) loadTabPerms() {
 				m = map[string]string{}
 			}
 		}
+	}
+	// 2026-12-04 一次性:脈衝星v3 撤回管理員、脈衝星v12 升 VIP —— 清掉這兩個分頁舊的後台權限設定,
+	// 讓新的預設值生效(之後在後台怎麼調都照後台)。
+	if s.db != nil && s.db.getConfig("tabperm_mig_pulsar_20261204") == "" {
+		_, a := m["pulsarv3"]
+		_, b := m["pulsarv12"]
+		if a || b {
+			delete(m, "pulsarv3")
+			delete(m, "pulsarv12")
+			if blob, err := json.Marshal(m); err == nil {
+				s.db.setConfig("tab_perms", string(blob))
+			}
+			log.Printf("tab_perms: 清掉 pulsarv3 / pulsarv12 的舊權限設定(脈衝星v3 撤回管理員、v12 升 VIP)")
+		}
+		s.db.setConfig("tabperm_mig_pulsar_20261204", "1")
 	}
 	s.tabMu.Lock()
 	s.tabPerms = m

@@ -518,9 +518,9 @@ func bookLabel(name string) string {
 	case "bollema":
 		return "海王星"
 	case "pulsarv3":
-		return "脈衝星"
+		return "脈衝星v3"
 	case "pulsarv12":
-		return "脈衝星v12"
+		return "脈衝星"
 	case "pulsarv13":
 		return "脈衝星v13"
 	case "pulsarv14":

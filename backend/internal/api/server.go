@@ -157,8 +157,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/api/conv", s.gateTab("conv", s.handleConv))                         // 冥王星 (動態ATR均線收斂 4H)
 	mux.HandleFunc("/api/srmtf", s.gateTab("srmtf", s.handleSRMTF))                      // 多週期支壓 (1H+4H 提示)
 	mux.HandleFunc("/api/admin/surge", s.gateTab("surge", s.handleSurge))                // 爆量脈搏面板
-	mux.HandleFunc("/api/pulsarv3", s.gateTab("pulsarv3", s.handlePulsarV3))             // 脈衝星 (VIP, 原 v3: ATR + runner)
-	mux.HandleFunc("/api/pulsarv12", s.gateTab("pulsarv12", s.handlePulsarV12))          // 脈衝星v12 (盤中即進)
+	mux.HandleFunc("/api/pulsarv3", s.gateTab("pulsarv3", s.handlePulsarV3))             // 脈衝星v3(admin;2026-12-04 從 VIP 撤回)
+	mux.HandleFunc("/api/pulsarv12", s.gateTab("pulsarv12", s.handlePulsarV12))          // 脈衝星(VIP;原 v12,盤中即進)
 	mux.HandleFunc("/api/pulsarv13", s.gateTab("pulsarv13", s.handlePulsarV13))          // 脈衝星v13 (跌深強勢反彈,0.75R 全出)
 	mux.HandleFunc("/api/pulsarv14", s.gateTab("pulsarv14", s.handlePulsarV14))          // 脈衝星v14 (BTC 偏弱 + RSI 沒過熱,1.5R 全出)
 	mux.HandleFunc("/api/donchianv2", s.gateTab("donchianv2", s.handleDonchianV2))       // 唐奇安v2(+ 吊燈停利)

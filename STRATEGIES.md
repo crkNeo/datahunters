@@ -13,8 +13,8 @@
 | `emaonly` | **銀河** | VIP | 1h | 多空 | 會跟 | `paper_ema.go` |
 | `conv` | **冥王星** | VIP | 4H | 多空 | 會跟 | `convergence.go` |
 | `bollema` | **海王星**(布林EMA) | admin | 4H | 多空 | 會跟 | `microrev.go` |
-| `pulsarv3` | **脈衝星** | VIP | 15m(收盤) | 只做多 | 會跟 | `microrev.go` `surge.go` |
-| `pulsarv12` | **脈衝星v12** | admin | 15m(盤中) | 只做多 | **只觀察** | `microrev.go` |
+| `pulsarv3` | **脈衝星v3**(2026-12-04 從 VIP 撤回) | admin | 15m(收盤) | 只做多 | 會跟 | `microrev.go` `surge.go` |
+| `pulsarv12` | **脈衝星**(原 v12,2026-12-04 升 VIP) | VIP | 15m(盤中) | 只做多 | **只觀察** | `microrev.go` |
 | `pulsarv13` | **脈衝星v13** | admin | 15m(收盤) | 只做多 | **只觀察** | `microrev.go` |
 | `pulsarv14` | **脈衝星v14** | admin | 15m(收盤) | 只做多 | **只觀察** | `microrev.go` |
 | `orderblockv2` / `orderblockv2_4h` | **太陽** | admin | 1h + 4h | 多空 | 會跟 | `orderblock.go` |
@@ -142,7 +142,12 @@ TP3 = 原始 TP(0.618R)                   → 平剩下 30%
 
 ---
 
-## `pulsarv3` 脈衝星 · 15m 收盤 · 只做多
+## `pulsarv3` 脈衝星v3 · 15m 收盤 · 只做多
+
+> 2026-12-04:從 VIP 撤回管理員區、更名「脈衝星v3」;VIP 的「脈衝星」改由原 v12(pulsarv12)上架。
+> 書名(pulsarv3 / pulsarv12)、資料、推播主題 key 都不變,只改顯示名稱與預設權限;
+> 啟動時一次性清掉這兩個分頁舊的後台權限設定(tabperm_mig_pulsar_20261204),之後照後台設定。
+
 
 **幣池**:爆量脈搏(每 60 秒掃一次)。每根 15m 收盤評估。ATR = `robustATR(14)`(去掉最大的 2 根真實波幅)。
 
@@ -172,7 +177,7 @@ TP2   = 2R → 平 25%,止損移到 TP1
 - 冷卻 16 根 = 4h。一個幣一單,沒有持倉上限。
 - 預設**沒有開任何推播**。
 
-## `pulsarv12` 脈衝星v12 · 15m 盤中 · 只做多 · 只觀察
+## `pulsarv12` 脈衝星(VIP,原 v12)· 15m 盤中 · 只做多 · 只觀察
 
 - 跟脈衝星同一套條件,但**用還在走的那根 15m K 判斷**(量 = 到目前為止的量)。每 20 秒抓一次 REST K 線,這根開始未滿 15 分鐘、至少 41 根才評估。
 - 進場價 = 觸發當下的價格,OpenTime = 觸發時間。

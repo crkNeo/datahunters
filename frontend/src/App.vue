@@ -903,20 +903,15 @@ const microMeta = {
     help: "‼️此訊號為保守策略‼️<br>波動較低，<br>但有機會在行情出來後延續下去。<br><b>分批止盈</b>:TP1/TP2 位在進場→最終止盈的 40%/70%,分三批出場,TP1 後止損移保本、TP2 後移 TP1。<br>下單前務必確認倉位使用總本金「2%」<br>槓桿不超過「25-40x」<br>🌟若遇到盤整行情，可往其他策略觀察更好的交易機會。<br><br>「此為幣種策略分享，不構成任何投資建議。」",
   },
   pulsarv3: {
-    title: '脈衝星', load: loadPulsarV3, get: () => pulsarv3.value,
-    help: '‼️此策略只做多單，小止損換大盈利‼️<br>此為幣種分享，不代表任何投資建議，建議搭配技術分析進場。<br><br>建議使用總本金：1%<br>建議槓桿：25x-30x',
+    title: '脈衝星v3 · 收盤確認才進 · 15m', load: loadPulsarV3, get: () => pulsarv3.value,
+    help: '<b>⛔ 2026-12-04 起從 VIP 撤回管理員區</b>（原 VIP「脈衝星」；VIP 的「脈衝星」改由原本的 v12 上架）。規則不變：15 分鐘 K 收盤確認脈衝星條件才進場，分批止盈 1R / 2R + 追尾。<br><br>原 VIP 說明：‼️此策略只做多單，小止損換大盈利‼️<br>此為幣種分享，不代表任何投資建議，建議搭配技術分析進場。<br><br>建議使用總本金：1%<br>建議槓桿：25x-30x',
   },
 
 
   pulsarv12: {
-    title: '脈衝星v12 · 不等收K、條件成立就進 · 15m', load: loadPulsarV12, get: () => pulsarv12.value,
-    help: '<b>一句話：不等 15 分鐘 K 線收完，條件一成立就馬上進場。</b><br><b>【跟 v3 的差別】</b>v3 要等這根 K 收完、確認長得對才買；v12 每分鐘看一次還在跑的那根，這一刻符合 v3 的條件就買，最多比 v3 早 15 分鐘。<br><b>【風險】</b>K 線還沒收完，形狀隨時會變。常見情況：拉上去那幾分鐘看起來是漂亮的大漲 K 棒 → v12 買進 → 收盤前被砸回來、變成長上影線（v3 收盤看到這種形狀就不會買）。所以 v12 比較容易買在高點。<br><b>【怎麼看結果】</b>同一個幣、同一根 K，如果 v3 沒開單、v12 有開，那筆就是「盤中看起來對、收盤後不對」的單，可以拿來算這種單的勝率。<br><b>【其他跟 v3 一樣】</b>挑幣方式一樣；出場一樣：賺到 1 倍風險先賣一半、2 倍再賣 1/4，最後 1/4 跟著漲勢移動停利；主倉最多抱 4 小時、最後那份最多 24 小時；同一個幣平倉後 4 小時內不再進。<br><b>【1H / 2H / 4H / 8H 欄】</b>進場後過了 1、2、4、8 小時，價格比進場價漲跌多少（不管那時有沒有出場，看的是「一直抱著」會怎樣）。時間到了約 1 分鐘內自動補上，「待」= 時間還沒到。用來判斷出場是不是太早或太晚。<br><b>【健康燈號】</b>🟢 0～1 個紅旗、🟡 2 個、🔴 3 個以上，滑鼠移上去看是哪幾個；只是標示、不會擋單。四個紅旗：① 最近 1 小時買盤過熱（1 小時 CVD 超過 10%）② 24 小時漲幅不到 2% ③ 台灣時間下午 14～19 點進場 ④ 散戶做多不到 64%。⚠️ 用 10/04～10/12 的資料驗證，紅燈單並沒有比較差，只有 ③ 時段這一項前後都站得住，燈號僅供參考。<br><b>【EMA200 / 大盤欄】</b>進場當下記下的三個數字（只記錄）：「幣」= 進場價離這個幣 4H EMA200 幾 %（正 = 在上方）；「BTC ▲／▼」= BTC 4H 收盤站上／跌破 EMA200 幾 %；「廣度」= 成交額前 200 的幣有幾 % 在 4H EMA200 之上。<br><br>⚠️ 觀察用，只記錄、不會自動下真單（實盤設定成「全部跟單」也不會帶到）。非投資建議。',
-  },  pulsarv13: {
-    title: '脈衝星v13 · 跌深後的強勢爆量反彈 · 0.75R 全出 · 15m', load: loadPulsarV13, get: () => pulsarv13.value,
-    help: '<b>一句話：脈衝星的爆量訊號，只做「跌了一段之後、帶量的強勢反彈」，到 0.75R 一次全出。</b><br><b>【為什麼】</b>回測脈衝星 v3 / v12 共 6,000 多筆實際訊號（15 分鐘 K 線重播、照分批實際計算）：在 24 小時高點附近的爆量追多最容易回落，整體是虧的；跌下來後才出現、量夠大、已經站上均線的反彈，才有後續。<br><b>【進場：脈衝星（v3）的收盤訊號 + 四個條件都要成立】</b><br>　① 收盤價離前 24 小時（96 根 15m）最高價 <b>≥ 4%</b>（不追在高點附近的爆量）；<br>　② 最近 6 根（含這根）最大量 <b>≥ 3.5 倍</b>基準量（量不夠的反彈最常彈一下就回落；v3 原本是 2.5 倍）；<br>　③ 收盤高於 15m EMA20 <b>≥ 0.5 個 ATR</b>（反彈已經有力道）；<br>　④ BTC 前 4 小時<b>沒有上漲</b>（大盤偏弱時的反彈表現反而比較好；抓不到 BTC 資料就不進）。<br><b>【出場】</b>止損同脈衝星（收盤 − 前 10 根最低價，0.8～4 ATR）= 1R；<b>止盈 = 進場 + 0.75R，一次全部出場</b>（不分批、不移保本、不追尾——回測裡追尾很少跑得出來，反而常把已經到手的吐回去）；4 小時沒碰到就以收盤出場；同一幣出場後冷卻 4 小時。<br><b>【欄位 / CSV】</b>每筆會記：離 24h 高點 %（high24_dist）、近 6 根最大量倍數（spike_x）、離 EMA20 幾個 ATR（ema_dist）、BTC 前 4h %（btc_4h），以及進場後 1 / 2 / 4 / 8 小時的價格變化，之後拿實盤資料回頭驗證每個條件。<br><b>【回測（扣 0.1% 手續費）】</b>v3 訊號（8/28～11/18）127 筆、每筆平均 +0.72%；v12 訊號（10/04～11/20）143 筆、每筆 +0.68%；勝率約 60%，兩本資料每個月都是正的。三個門檻各換 3 種數值（27 組）也全部為正。單量約一天 1～2 筆。<br><b>【要注意】</b>每筆優勢不大（停損 / 止盈都約 ±3%，靠勝率），實際停損滑價會吃掉一部分；樣本約 130 筆、門檻是從同一批資料找的，要看實盤。<br><b>【幣池】</b>同脈衝星：爆量脈搏熱名單。<br><br>⚠️ 觀察用，只記錄、不會自動下真單。非投資建議。',
-  },  pulsarv14: {
-    title: '脈衝星v14 · BTC 偏弱 + RSI 沒過熱 · 1.5R 全出 · 15m', load: loadPulsarV14, get: () => pulsarv14.value,
-    help: '<b>一句話：脈衝星的爆量訊號，只在「大盤偏弱、這個幣還沒漲過頭」的時候做，給比較大的空間：到 1.5R 一次全出，最多抱 8 小時。</b><br><b>【進場：脈衝星（v3）的收盤訊號 + 兩個條件】</b><br>　① <b>BTC 前 24 小時跌 ≥ 0.8%</b>（96 根 15m 收盤對收盤；抓不到 BTC 資料就不進）；<br>　② 這個幣 <b>RSI(14) ≤ 66</b>（還沒過熱；用最近 14 根漲跌的簡單平均算）。<br><b>【出場】</b>止損同脈衝星（收盤 − 前 10 根最低價，0.8～4 ATR）= 1R；<b>止盈 = 進場 + 1.5R，一次全部出場</b>（不分批、不移保本）；<b>8 小時</b>沒碰到就以收盤出場；同一幣出場後冷卻 4 小時。<br><b>【怎麼找出來的】</b>用脈衝星 v3 8～10 月的訊號找規則，再拿完全沒看過的資料檢驗：v3 11～12 月 163 筆每筆 +0.33%、v12 11～12 月 356 筆每筆 +0.28%、v13 同期實盤 34 筆每筆 +0.67%（扣 0.1% 手續費）；換成風險單位每筆約 +0.03～0.13R，五份資料都是正的。門檻換掉（BTC −0.5～−1.6%、RSI 60～72）大多仍為正。同一套檢驗下，v13 的規則在新資料上只有 −0.12%～+0.31%。<br><b>【欄位 / CSV】</b>每筆記：BTC 前 24h %（btc_24h）、RSI(14)（rsi14），以及原本的進場因子與進場後 1 / 2 / 4 / 8 小時價格變化。<br><b>【要注意】</b>優勢很薄（每筆約 +0.3%，以 R 計不到 0.1R），實際滑價會吃掉一部分；單量約一天 3～4 筆。跟 v13 並排看實盤。<br><b>【幣池】</b>同脈衝星：爆量脈搏熱名單。<br><br>⚠️ 觀察用，只記錄、不會自動下真單。非投資建議。',
+    title: '脈衝星', load: loadPulsarV12, get: () => pulsarv12.value,
+    help: '‼️此策略只做多單，小止損換大盈利‼️<br>此為幣種分享，不代表任何投資建議，建議搭配技術分析進場。<br><br>建議使用總本金：1%<br>建議槓桿：25x-30x',
+    // 2026-12-04:原「脈衝星v12」升上 VIP、更名「脈衝星」(規則不變:15m 條件盤中一成立就進,分批止盈 1R / 2R + 追尾)
   },
 
 
@@ -1825,8 +1820,8 @@ const TAB_MIN_ROLE_FALLBACK = {
   oi: 'member', signals: 'member', scorelog: 'member', radar: 'member',
   paper: 'vip', emaonly: 'vip',
   sr: 'vip', ema200: 'vip',
-  admin: 'admin', referral: 'admin', conv: 'vip', pulsarv3: 'vip',
-  gamble: 'admin', bollema: 'admin', surge: 'admin', pulsarv12: 'admin', pulsarv13: 'admin', pulsarv14: 'admin', donchian: 'admin', donchianv2: 'admin', donchianv3: 'admin', donchianv4: 'admin', donchianv5: 'admin', donchianv6: 'admin', donchianv7: 'admin', donchianv8: 'admin', donchianv9: 'admin', volbrk: 'admin', orderblockv2: 'admin', srmtf: 'admin', polyscout: 'admin', newsalpha: 'admin', patterns: 'admin',
+  admin: 'admin', referral: 'admin', conv: 'vip', pulsarv12: 'vip',
+  gamble: 'admin', bollema: 'admin', surge: 'admin', pulsarv3: 'admin', pulsarv13: 'admin', pulsarv14: 'admin', donchian: 'admin', donchianv2: 'admin', donchianv3: 'admin', donchianv4: 'admin', donchianv5: 'admin', donchianv6: 'admin', donchianv7: 'admin', donchianv8: 'admin', donchianv9: 'admin', volbrk: 'admin', orderblockv2: 'admin', srmtf: 'admin', polyscout: 'admin', newsalpha: 'admin', patterns: 'admin',
 }
 const tabPerms = ref({})
 const tabKinds = ref({}) // tab → 'info' | 'signal'(後台可調,見 /api/tab-kinds)
@@ -1889,8 +1884,8 @@ const TAB_NAMES = {
   capital: '資金流向', upbit: 'Upbit 公告', news: '市場快訊', funding: '資金費率', unlock: '代幣解鎖',
   sectors: '板塊強弱', robinhood: 'Robinhood', whales: '名人動向', articles: '文章專欄', oi: 'OI 儀表板', signals: '多空推薦',
   radar: '爆發雷達', scorelog: '訊號紀錄', paper: '星軌', gamble: '超新星', emaonly: '銀河', conv: '冥王星',
-  sr: '支撐壓力', ema200: 'EMA200 穿越', bollema: '海王星', surge: '爆量脈搏', pulsarv3: '脈衝星',
-  pulsarv12: '脈衝星v12', pulsarv13: '脈衝星v13', pulsarv14: '脈衝星v14', donchian: '唐奇安', donchianv2: '唐奇安v2', donchianv3: '唐奇安v3', donchianv4: '唐奇安v4', donchianv5: '唐奇安v5', donchianv6: '唐奇安v6', donchianv7: '唐奇安v7', donchianv8: '唐奇安v8', donchianv9: '唐奇安v9', volbrk: '波動突破', orderblockv2: '太陽', srmtf: '反轉訊號', polyscout: '聰明錢共識', newsalpha: '消息雷達', patterns: '型態掃描',
+  sr: '支撐壓力', ema200: 'EMA200 穿越', bollema: '海王星', surge: '爆量脈搏', pulsarv3: '脈衝星v3',
+  pulsarv12: '脈衝星', pulsarv13: '脈衝星v13', pulsarv14: '脈衝星v14', donchian: '唐奇安', donchianv2: '唐奇安v2', donchianv3: '唐奇安v3', donchianv4: '唐奇安v4', donchianv5: '唐奇安v5', donchianv6: '唐奇安v6', donchianv7: '唐奇安v7', donchianv8: '唐奇安v8', donchianv9: '唐奇安v9', volbrk: '波動突破', orderblockv2: '太陽', srmtf: '反轉訊號', polyscout: '聰明錢共識', newsalpha: '消息雷達', patterns: '型態掃描',
 }
 function tabName(t) { return TAB_NAMES[t] || '' }
 // 導覽列改為「身分 × 類型」二維:每個身分列(公開/會員/VIP)再拆資訊 / 訊號兩列。
@@ -1917,8 +1912,8 @@ const TAB_KIND_FALLBACK = {
 const NAV_ORDER = [
   'ranking', 'list', 'heatmap', 'events', 'flow', 'capital', 'upbit', 'news', 'funding', 'unlock', 'sectors', 'robinhood', 'whales', 'articles',
   'oi', 'signals', 'scorelog', 'radar',
-  'paper', 'emaonly', 'conv', 'sr', 'ema200', 'pulsarv3',
-  'admin', 'referral', 'polyscout', 'gamble', 'bollema', 'surge', 'pulsarv12', 'pulsarv13', 'pulsarv14', 'donchian', 'donchianv2', 'donchianv3', 'donchianv4', 'donchianv5', 'donchianv6', 'donchianv7', 'donchianv8', 'donchianv9', 'volbrk', 'orderblockv2', 'srmtf', 'newsalpha', 'patterns',
+  'paper', 'emaonly', 'conv', 'sr', 'ema200', 'pulsarv12',
+  'admin', 'referral', 'polyscout', 'gamble', 'bollema', 'surge', 'pulsarv3', 'pulsarv13', 'pulsarv14', 'donchian', 'donchianv2', 'donchianv3', 'donchianv4', 'donchianv5', 'donchianv6', 'donchianv7', 'donchianv8', 'donchianv9', 'volbrk', 'orderblockv2', 'srmtf', 'newsalpha', 'patterns',
 ]
 // 這個標籤該不該出現在這一格:身分列與類型對得上就顯示。
 // 公開/會員/VIP 三列「一律顯示」(不論目前身分能否進入)—— 未登入者也看得到會員/VIP
@@ -2467,10 +2462,10 @@ watch([role, tabPerms, authReady], () => {
             爆量脈搏<em v-if="surge && surge.length" class="navbadge">{{ surge.length }}</em><i v-if="!canTab('surge')" class="navlk">🔒</i>
           </button>
           <button v-if="inGroup('pulsarv3', grp[0])" :class="{ active: mainTab === 'pulsarv3', lk: !canTab('pulsarv3') }" @click="navTo('pulsarv3', loadPulsarV3)">
-            脈衝星<em v-if="pulsarv3 && pulsarv3.open.length" class="navbadge">{{ pulsarv3.open.length }}</em><i v-if="!canTab('pulsarv3')" class="navlk">🔒</i>
+            脈衝星v3<em v-if="pulsarv3 && pulsarv3.open.length" class="navbadge">{{ pulsarv3.open.length }}</em><i v-if="!canTab('pulsarv3')" class="navlk">🔒</i>
           </button>
           <button v-if="inGroup('pulsarv12', grp[0])" :class="{ active: mainTab === 'pulsarv12', lk: !canTab('pulsarv12') }" @click="navTo('pulsarv12', loadPulsarV12)">
-            脈衝星v12<em v-if="pulsarv12 && pulsarv12.open.length" class="navbadge">{{ pulsarv12.open.length }}</em><i v-if="!canTab('pulsarv12')" class="navlk">🔒</i>
+            脈衝星<em v-if="pulsarv12 && pulsarv12.open.length" class="navbadge">{{ pulsarv12.open.length }}</em><i v-if="!canTab('pulsarv12')" class="navlk">🔒</i>
           </button>
           <button v-if="inGroup('pulsarv13', grp[0])" :class="{ active: mainTab === 'pulsarv13', lk: !canTab('pulsarv13') }" @click="navTo('pulsarv13', loadPulsarV13)">
             脈衝星v13<em v-if="pulsarv13 && pulsarv13.open.length" class="navbadge">{{ pulsarv13.open.length }}</em><i v-if="!canTab('pulsarv13')" class="navlk">🔒</i>
