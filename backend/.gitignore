@@ -11,3 +11,7 @@ datahunter.db-shm
 server.run.log
 bin/
 logs/
+
+# 掛單牆存檔(回看紀錄 / 還在的牆 / 熱力圖,每 2 分鐘覆寫)
+walls_state.gob.gz
+walls_state.gob.gz.tmp

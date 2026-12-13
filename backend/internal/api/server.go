@@ -202,6 +202,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/api/patterns", s.gateTab("patterns", s.handlePatterns))      // 型態掃描(?key=型態)
 	mux.HandleFunc("/api/walls", s.gateTab("walls", s.handleWalls))               // 掛單牆(頁面設定都帶在參數)
 	mux.HandleFunc("/api/walls/history", s.gateTab("walls", s.handleWallHistory)) // 掛單牆回看
+	mux.HandleFunc("/api/walls/coins", s.gateTab("walls", s.handleWallCoins))     // 掛單牆:可選的幣(前 200)
+	mux.HandleFunc("/api/walls/cards", s.gateTab("walls", s.handleWallCards))     // 掛單牆:最多 6 個幣的圖表資料
 	mux.HandleFunc("/api/newsalpha-events", s.gateTab("newsalpha", s.handleNewsAlphaEvents))
 	mux.HandleFunc("/api/newsalpha-stats", s.gateTab("newsalpha", s.handleNewsAlphaStats))
 	mux.HandleFunc("/api/newsalpha-book", s.gateTab("newsalpha", s.handleNewsAlphaBook))
@@ -1151,6 +1153,19 @@ func (s *Server) handleWalls(w http.ResponseWriter, r *http.Request) {
 		MinAge: atoi(q.Get("min_age")), Top: atoi(q.Get("top")), N: atoi(q.Get("n")),
 		Sort: q.Get("sort"), Coin: q.Get("coin"),
 	}))
+}
+
+func (s *Server) handleWallCoins(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, s.store.WallCoins())
+}
+
+// handleWallCards serves 掛單牆圖表:coins(逗號分隔,最多 6)、range、mult、min_usd、min_age、win(1h/2h/4h)。
+func (s *Server) handleWallCards(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	win := map[string]time.Duration{"30m": 30 * time.Minute, "1h": time.Hour, "2h": 2 * time.Hour, "4h": 4 * time.Hour}[q.Get("win")]
+	writeJSON(w, s.store.WallCards(strings.Split(q.Get("coins"), ","), cache.WallQuery{
+		Range: atof(q.Get("range")), Mult: atof(q.Get("mult")), MinUSD: atof(q.Get("min_usd")), MinAge: atoi(q.Get("min_age")),
+	}, win))
 }
 
 // handleWallHistory serves 掛單牆回看:coin(空 = 全部)、window(1h/4h/24h)、mult、min_usd、min_age。

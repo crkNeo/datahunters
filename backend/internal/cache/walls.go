@@ -40,6 +40,11 @@ const (
 	wallOKXEvery    = 15 * time.Second
 	wallOKXFresh    = 60 * time.Second
 	wallNarrowPct   = 3.0 // 幣安訂單簿任一邊看不到 ±3% 就改用 OKX 補
+	wallHeatEvery   = time.Minute
+	wallHeatKeep    = 4 * time.Hour
+	wallSaveEvery   = 2 * time.Minute
+	wallRestoreMax  = 15 * time.Minute // 存檔超過這麼久才重啟:還在的牆不接回(中間發生什麼不知道)
+	wallRestoreWait = 40 * time.Minute // 重啟後等這麼久還沒同步到的幣,載回的牆才結束
 )
 
 type wallBucket struct {
@@ -76,7 +81,24 @@ type wallTrack struct {
 	MaxMult float64
 	missAt  time.Time // 第一次沒看到的時間(零值 = 還在)
 	crossed bool      // 第一次沒看到時,價格有沒有打到這一段
-	End     string    // filled(價格打到後消失)/ pulled(價格沒到就消失)/ stopped(不再追蹤這個幣)
+	End     string    // filled(價格打到後消失)/ pulled(價格沒到就消失)/ stopped(不再追蹤這個幣)/ restart(重啟期間消失)
+	// Restored = 重啟前存檔載回來的、重啟後還沒再看到過。重啟後第一次掃到這個幣時:
+	// 還在 → 接著算掛多久(First 不變);不在 → 標「重啟期間消失」結束。
+	Restored bool
+}
+
+// heatCol 是熱力圖的一欄(每分鐘一欄):現價 + 這一刻比中位數大 2 倍以上的分段。
+type heatCol struct {
+	T   int64 // unix 秒
+	Mid float64
+	Idx []int32
+	USD []float32
+}
+
+// heatRing 是一個幣最近 4 小時的熱力圖(分段大小換了就重來)。
+type heatRing struct {
+	Step float64
+	Cols []heatCol
 }
 
 type okxBook struct {
@@ -99,6 +121,11 @@ type wallsEngine struct {
 	okxErr   string
 	ctVal    map[string]float64
 	lastScan time.Time
+
+	heat      map[string]*heatRing
+	lastHeat  time.Time
+	restoreAt time.Time // 從存檔載回的時間(零值 = 沒載回)
+	statePath string
 }
 
 // StartWalls 啟動掛單牆:幣安 WS 訂單簿 + 每 10 秒掃描 + OKX 補深度。main.go 呼叫一次。
@@ -109,8 +136,10 @@ func (s *Store) StartWalls() {
 	e := &wallsEngine{
 		depth: exchange.NewDepthBooks(s.ex), ex: s.ex,
 		coins: map[string]*wallCoin{}, steps: map[string]float64{},
-		track: map[string]*wallTrack{}, okx: map[string]okxBook{},
+		track: map[string]*wallTrack{}, okx: map[string]okxBook{}, heat: map[string]*heatRing{},
+		statePath: wallStatePath(),
 	}
+	e.loadState(time.Now())
 	s.walls = e
 	e.depth.Start()
 	go func() { // 幣池:有資料前每分鐘試一次,之後每小時更新(成交額前 200)
@@ -137,6 +166,12 @@ func (s *Store) StartWalls() {
 		}
 	}()
 	go e.okxLoop()
+	go func() { // 每 2 分鐘存檔一次(回看紀錄、還在的牆、熱力圖),重啟後接回來
+		t := time.NewTicker(wallSaveEvery)
+		for range t.C {
+			e.saveState()
+		}
+	}()
 }
 
 // niceStep 回傳約 mid × 0.1% 的「整數」分段大小(1/2/5 × 10^k)。
@@ -298,8 +333,20 @@ func (e *wallsEngine) scan(now time.Time) {
 	}
 	for k, t := range e.track {
 		if _, live := e.coins[t.Coin]; !live {
+			if t.Restored && now.Sub(e.restoreAt) < wallRestoreWait {
+				continue // 重啟後這個幣的訂單簿還沒同步好,先等
+			}
 			t.End = "stopped"
+			if t.Restored {
+				t.End = "restart"
+			}
 			e.finish(k, t)
+		}
+	}
+	if now.Sub(e.lastHeat) >= wallHeatEvery {
+		e.lastHeat = now
+		for coin, c := range built {
+			e.recordHeat(coin, c, now)
 		}
 	}
 	// 回看紀錄只留 24 小時
@@ -337,7 +384,7 @@ func (e *wallsEngine) trackCoin(coin string, c *wallCoin, now time.Time) {
 				t = &wallTrack{Coin: coin, Side: side, Idx: b.Idx, Lo: b.Lo, Hi: b.Hi, First: now}
 				e.track[k] = t
 			}
-			t.Last, t.missAt, t.Px, t.LastUSD = now, time.Time{}, b.TopPx, b.USD
+			t.Last, t.missAt, t.Px, t.LastUSD, t.Restored = now, time.Time{}, b.TopPx, b.USD, false
 			t.MaxUSD = math.Max(t.MaxUSD, b.USD)
 			t.MaxMult = math.Max(t.MaxMult, b.USD/med)
 		}
@@ -348,6 +395,11 @@ func (e *wallsEngine) trackCoin(coin string, c *wallCoin, now time.Time) {
 		}
 		if math.Abs((t.Hi-t.Lo)-c.Step) > c.Step*1e-6 { // 現價漂移太多換了分段:舊的格子對不上,直接結束
 			t.End = "stopped"
+			e.finish(k, t)
+			continue
+		}
+		if t.Restored { // 重啟後第一次掃到這個幣,牆已經不在了:不知道是被吃還是撤
+			t.End = "restart"
 			e.finish(k, t)
 			continue
 		}

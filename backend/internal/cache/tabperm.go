@@ -285,7 +285,7 @@ var tabOfRoute = map[string]string{
 	"/api/admin/surge":   "surge", "/api/pulsarv3": "pulsarv3", "/api/pulsarv12": "pulsarv12", "/api/pulsarv13": "pulsarv13", "/api/pulsarv14": "pulsarv14", "/api/patterns": "patterns", "/api/donchian": "donchian", "/api/donchianv2": "donchianv2", "/api/donchianv3": "donchianv3", "/api/donchianv4": "donchianv4", "/api/donchianv5": "donchianv5", "/api/donchianv6": "donchianv6", "/api/donchianv7": "donchianv7", "/api/donchianv8": "donchianv8", "/api/donchianv9": "donchianv9", "/api/volbrk": "volbrk",
 	"/api/newsalpha": "newsalpha", "/api/newsalpha-events": "newsalpha", "/api/newsalpha-stats": "newsalpha", "/api/newsalpha-book": "newsalpha",
 	"/api/orderblockv2": "orderblockv2",
-	"/api/walls":        "walls", "/api/walls/history": "walls",
+	"/api/walls":        "walls", "/api/walls/history": "walls", "/api/walls/coins": "walls", "/api/walls/cards": "walls",
 }
 
 // RouteTabs lists the (route → tab) pairs, sorted, for diagnostics.

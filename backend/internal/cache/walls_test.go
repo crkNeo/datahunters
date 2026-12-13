@@ -42,7 +42,7 @@ func wround(v float64) float64 { return float64(int64(v*100+0.5)) / 100 }
 
 func newTestWalls() *wallsEngine {
 	return &wallsEngine{depth: exchange.NewDepthBooks(nil), coins: map[string]*wallCoin{}, steps: map[string]float64{},
-		track: map[string]*wallTrack{}, okx: map[string]okxBook{}, universe: []string{"AAA"}}
+		track: map[string]*wallTrack{}, okx: map[string]okxBook{}, heat: map[string]*heatRing{}, universe: []string{"AAA"}}
 }
 
 func TestWallBucketsAndQuery(t *testing.T) {
@@ -189,5 +189,74 @@ func TestWallsNoNullJSON(t *testing.T) {
 	}
 	if b, _ := json.Marshal((&Store{walls: newTestWalls()}).Walls(WallQuery{})); strings.Contains(string(b), "null") {
 		t.Fatalf("empty: %s", b)
+	}
+}
+
+func TestWallHeatSaveLoadRestore(t *testing.T) {
+	dir := t.TempDir()
+	e := newTestWalls()
+	e.statePath = dir + "/w.gob.gz"
+	t0 := time.Now().Add(-10 * time.Minute)
+	scanAt := func(e *wallsEngine, at time.Time, big bool) {
+		var bb map[float64]float64
+		if big {
+			bb = map[float64]float64{98: 200}
+		}
+		bids, asks := fakeBook(bb, map[float64]float64{103: 80})
+		c := e.buildWallCoin("AAA", "binance", bids, asks, at)
+		e.coins["AAA"] = c
+		e.trackCoin("AAA", c, at)
+		e.recordHeat("AAA", c, at)
+		e.lastScan = at
+	}
+	for i := 0; i < 5; i++ {
+		scanAt(e, t0.Add(time.Duration(i)*time.Minute), true)
+	}
+	if r := e.heat["AAA"]; r == nil || len(r.Cols) != 5 || len(r.Cols[0].Idx) != 2 {
+		t.Fatalf("heat %+v", e.heat["AAA"])
+	}
+	e.saveState()
+
+	// 重啟:載回,兩道牆標 Restored;重啟後買牆還在(接著算)、賣牆沒了(標 restart)
+	e2 := newTestWalls()
+	e2.statePath = e.statePath
+	e2.loadState(time.Now())
+	if len(e2.track) != 2 || len(e2.heat["AAA"].Cols) != 5 {
+		t.Fatalf("restore: track %d heat %d", len(e2.track), len(e2.heat["AAA"].Cols))
+	}
+	first := t0
+	bids, asks := fakeBook(map[float64]float64{98: 200}, nil)
+	now := time.Now()
+	c := e2.buildWallCoin("AAA", "binance", bids, asks, now)
+	e2.trackCoin("AAA", c, now)
+	if len(e2.hist) != 1 || e2.hist[0].Side != "ask" || e2.hist[0].End != "restart" {
+		t.Fatalf("hist %+v", e2.hist)
+	}
+	for _, tr := range e2.track {
+		if tr.Restored || !tr.First.Equal(first) {
+			t.Fatalf("bid wall should continue from before restart: %+v", tr)
+		}
+	}
+	// 卡片:這個幣的掛單分佈 + 熱力圖
+	e2.coins["AAA"] = c
+	e2.lastScan = now
+	r := (&Store{walls: e2}).WallCards([]string{"aaa", "AAA", "BBB"}, WallQuery{Range: 5, Mult: 5}, time.Hour)
+	if len(r.Cards) != 2 || !r.Cards[0].Ready || r.Cards[1].Ready || len(r.Cards[0].Heat) != 5 {
+		t.Fatalf("cards %+v", r.Cards)
+	}
+	walls := 0
+	for _, lv := range r.Cards[0].Levels {
+		if lv.Wall {
+			walls++
+			if lv.Px != 98 || lv.AgeS < 590 {
+				t.Fatalf("wall level %+v", lv)
+			}
+		}
+	}
+	if walls != 1 {
+		t.Fatalf("walls %d", walls)
+	}
+	if b, _ := json.Marshal(r); strings.Contains(string(b), "null") {
+		t.Fatalf("null in %s", b)
 	}
 }

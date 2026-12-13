@@ -687,3 +687,51 @@ func (c *Client) OKXBookFull(coin string, ctVal float64) (bids, asks []BookLevel
 	}
 	return conv(raw.Data[0].Bids), conv(raw.Data[0].Asks), nil
 }
+
+// Prioritize 把這些幣排到快照佇列最前面(使用者正在看的幣先同步好)。
+func (d *DepthBooks) Prioritize(coins []string) {
+	want := map[string]bool{}
+	for _, c := range coins {
+		want[c] = true
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	front := make([]string, 0, len(d.queue))
+	rest := make([]string, 0, len(d.queue))
+	for _, c := range d.queue {
+		if want[c] {
+			front = append(front, c)
+		} else {
+			rest = append(rest, c)
+		}
+	}
+	d.queue = append(front, rest...)
+}
+
+// Ready 回傳這個幣的訂單簿同步好了沒。
+func (d *DepthBooks) Ready(coin string) bool {
+	b := d.book(coin)
+	if b == nil {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.ready
+}
+
+// QueuePos 回傳這些幣在快照佇列裡的位置(0 = 下一個);不在佇列裡的不回。
+func (d *DepthBooks) QueuePos(coins []string) map[string]int {
+	want := map[string]bool{}
+	for _, c := range coins {
+		want[c] = true
+	}
+	out := map[string]int{}
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	for i, c := range d.queue {
+		if want[c] {
+			out[c] = i
+		}
+	}
+	return out
+}
