@@ -74,18 +74,12 @@ const tfLabel = (tf) => (tf || '').toUpperCase()
 
 // 脈衝星v3 專屬:進場 AI 參考信心分數(後端 pulsarai.go)。只有該策略、且有單已算出分數才顯示欄。
 const hasAI = computed(() => props.book === 'pulsarv3' && (props.state?.open || []).some((t) => t.ai_score))
-// 進場後 N 小時的價格相對進場價漲跌%(後端 afterprice.go 回填):脈衝星v12 到 8H、波動突破到 16H。
-const hasAfter = computed(() => props.book === 'pulsarv12' || props.book === 'pulsarv13' || props.book === 'pulsarv14' || props.book === 'volbrk')
+// 進場後 N 小時的價格相對進場價漲跌%(後端 afterprice.go 回填):脈衝星v13 / v14 到 8H、波動突破到 16H。
+// 2026-12-13:VIP 脈衝星(pulsarv12)拿掉 1H/2H/4H/8H 欄(後端照記,CSV 看得到)
+const hasAfter = computed(() => props.book === 'pulsarv13' || props.book === 'pulsarv14' || props.book === 'volbrk')
 // 脈衝星v12:進場健康度燈號(後端 pulsarhealth.go 依進場因子算)
 const hasHealth = computed(() => props.book === 'pulsarv12')
 const HEALTH = { green: ['🟢', '健康'], yellow: ['🟡', '謹慎'], red: ['🔴', '不健康'] }
-// EMA200 / 大盤環境(進場當下,後端 regime.go):幣離自己 4H EMA200 的 %、BTC 離 EMA200 的 %、全市場在 EMA200 之上的比例
-const hasRegime = (t) => !!(t.ema200_dist || t.btc_ema200 || t.breadth)
-const sgn = (v) => (v > 0 ? '+' : '') + v.toFixed(1) + '%'
-const regimeTip = (t) => !hasRegime(t) ? '這筆沒有 EMA200 資料(功能上線前的單)'
-  : `這個幣:進場價${t.ema200_dist >= 0 ? '在' : '低於'} 4H EMA200 ${t.ema200_dist >= 0 ? '之上 ' : ''}${sgn(t.ema200_dist || 0)}\n` +
-    `BTC:4H 收盤${(t.btc_ema200 || 0) >= 0 ? '站上' : '跌破'} EMA200(${sgn(t.btc_ema200 || 0)})\n` +
-    (t.breadth ? `全市場:成交額前 200 幣有 ${t.breadth.toFixed(0)}% 在 4H EMA200 之上` : '全市場:沒有資料')
 const healthTip = (t) => !t.health ? '這筆沒有進場因子資料' : HEALTH[t.health][1] + '|' + (t.health_flags && t.health_flags.length ? '紅旗:' + t.health_flags.join('、') : '沒有紅旗')
 const AFTER_ALL = [['after_1h', '1H', 1], ['after_2h', '2H', 2], ['after_4h', '4H', 4], ['after_8h', '8H', 8], ['after_16h', '16H', 16], ['after_24h', '24H', 24]]
 const AFTER = computed(() => AFTER_ALL.slice(0, props.book === 'volbrk' ? 5 : 4))
@@ -244,20 +238,13 @@ function tpStatusCls(t) {
     <p v-if="openRows.length" class="tp-legend">綠色 = 已觸及止盈</p>
     <div v-if="openRows.length" class="tblwrap">
     <table class="grid">
-      <thead><tr><th>幣種</th><th v-if="hasTf">週期</th><th>方向</th><th v-if="hasHealth">健康</th><th v-if="hasHealth" title="進場當下:幣 / BTC 離 4H EMA200 的 %,全市場站上 EMA200 的比例">EMA200 / 大盤</th><th v-if="hasAI">AI信心</th><th class="r">進場/觸發</th><th class="r">現價</th><th class="r">未實現%</th><th class="r">最大獲利</th><th v-if="hasDD" class="r" title="進場後到平倉前,價格最不利的位置相對進場價(用來看停損該設多寬)">最大回撤</th><th v-if="hasPeak" class="r" title="最大獲利出現在進場後第幾小時">高點時間</th><th v-if="hasPeak" class="r" title="最大獲利 − 目前 / 最後損益:從最高點吐回去多少(唐奇安用 R,波動突破用 %)">回吐</th><th v-for="a in (hasAfter ? AFTER : [])" :key="a[0]" class="r" :title="'進場後 ' + a[1] + ' 的價格相對進場價(不管有沒有出場)'">{{ a[1] }}</th><th class="r" :title="isDC2 ? '初始停損 = 進場 ∓ 3 × 進場時 ATR(24),固定不動;% = 相對進場價' : ''">{{ isDC2 ? '止損%' : '止損' }}</th><th v-if="isDC2" class="r" title="通道出場和吊燈停利裡比較緊的那條;% = 在這條線出場相對進場價(正 = 已鎖住的獲利)。滑鼠移上去看兩條線">止盈%</th><th v-else-if="hasR" class="r" title="目前的移動出場線(最近 12 根 1h 低點 / 空單高點),每小時更新">通道出場</th><th v-if="hasTimer" class="r" title="UTC 換日(台北 08:00)收盤平倉;待觸發的計畫也在那時作廢">換日平倉</th><template v-if="hasATR"><th class="r" title="目前的 ATR(24):最新 24 根已收 1h K 的平均真實波幅,每小時收盤後更新。唐奇安沒有止盈,獲利靠 12 根通道出場">ATR(24)</th></template><template v-else-if="!noTP"><th class="r">TP1</th><th class="r">TP2</th><th class="r">最終</th></template><th>狀態</th><th class="r">時間</th><th v-if="canExit" class="r">操作</th></tr></thead>
+      <thead><tr><th>幣種</th><th v-if="hasTf">週期</th><th>方向</th><th v-if="hasHealth">健康</th><th v-if="hasAI">AI信心</th><th class="r">進場/觸發</th><th class="r">現價</th><th class="r">未實現%</th><th class="r">最大獲利</th><th v-if="hasDD" class="r" title="進場後到平倉前,價格最不利的位置相對進場價(用來看停損該設多寬)">最大回撤</th><th v-if="hasPeak" class="r" title="最大獲利出現在進場後第幾小時">高點時間</th><th v-if="hasPeak" class="r" title="最大獲利 − 目前 / 最後損益:從最高點吐回去多少(唐奇安用 R,波動突破用 %)">回吐</th><th v-for="a in (hasAfter ? AFTER : [])" :key="a[0]" class="r" :title="'進場後 ' + a[1] + ' 的價格相對進場價(不管有沒有出場)'">{{ a[1] }}</th><th class="r" :title="isDC2 ? '初始停損 = 進場 ∓ 3 × 進場時 ATR(24),固定不動;% = 相對進場價' : ''">{{ isDC2 ? '止損%' : '止損' }}</th><th v-if="isDC2" class="r" title="通道出場和吊燈停利裡比較緊的那條;% = 在這條線出場相對進場價(正 = 已鎖住的獲利)。滑鼠移上去看兩條線">止盈%</th><th v-else-if="hasR" class="r" title="目前的移動出場線(最近 12 根 1h 低點 / 空單高點),每小時更新">通道出場</th><th v-if="hasTimer" class="r" title="UTC 換日(台北 08:00)收盤平倉;待觸發的計畫也在那時作廢">換日平倉</th><template v-if="hasATR"><th class="r" title="目前的 ATR(24):最新 24 根已收 1h K 的平均真實波幅,每小時收盤後更新。唐奇安沒有止盈,獲利靠 12 根通道出場">ATR(24)</th></template><template v-else-if="!noTP"><th class="r">TP1</th><th class="r">TP2</th><th class="r">最終</th></template><th>狀態</th><th class="r">時間</th><th v-if="canExit" class="r">操作</th></tr></thead>
       <tbody>
         <tr v-for="t in openRows" :key="t.coin + t.open_time" class="clickable" @click="$emit('coin', t.coin)">
           <td class="coin">{{ t.coin }}</td>
           <td v-if="hasTf"><span class="tfbadge">{{ tfLabel(t.tf) }}</span></td>
           <td><span class="dir" :class="t.dir === 'long' ? 'long' : 'short'">{{ t.dir === 'long' ? '做多' : '做空' }}</span></td>
           <td v-if="hasHealth" class="health" :title="healthTip(t)"><template v-if="t.health">{{ HEALTH[t.health][0] }}</template><span v-else class="tsmall">—</span></td>
-          <td v-if="hasHealth" class="regime" :title="regimeTip(t)">
-            <template v-if="hasRegime(t)">
-              <span :class="t.ema200_dist >= 0 ? 'long' : 'short'">幣 {{ sgn(t.ema200_dist || 0) }}</span>
-              <small>BTC <b :class="(t.btc_ema200 || 0) >= 0 ? 'long' : 'short'">{{ (t.btc_ema200 || 0) >= 0 ? '▲' : '▼' }}{{ sgn(Math.abs(t.btc_ema200 || 0)).replace('+', '') }}</b><template v-if="t.breadth"> · 廣度 {{ t.breadth.toFixed(0) }}%</template></small>
-            </template>
-            <span v-else class="tsmall">—</span>
-          </td>
           <td v-if="hasAI">
             <span v-if="t.ai_score" class="aichip" :class="aiCls(t.ai_score)" tabindex="0" @click.stop
               @mouseenter="showAiPop($event, t)" @mouseleave="hideAiPop" @focus="showAiPop($event, t)" @blur="hideAiPop">
@@ -297,20 +284,13 @@ function tpStatusCls(t) {
 
     <h3 class="psub" v-if="hist.total">近三個月已結束 <small class="tsmall">{{ histSince() }} 起</small> ({{ hist.total }})</h3>
     <div class="tblwrap" v-if="hist.rows.length"><table class="grid">
-      <thead><tr><th>幣種</th><th v-if="hasTf">週期</th><th>方向</th><th v-if="hasHealth">健康</th><th v-if="hasHealth" title="進場當下:幣 / BTC 離 4H EMA200 的 %,全市場站上 EMA200 的比例">EMA200 / 大盤</th><th class="r">進場</th><th class="r">出場</th><th>結果</th><th class="r">損益%</th><th class="r">最大漲幅</th><th v-if="hasDD" class="r" title="進場後到平倉前,價格最不利的位置相對進場價(用來看停損該設多寬)">最大回撤</th><th v-if="hasPeak" class="r" title="最大獲利出現在進場後第幾小時">高點時間</th><th v-if="hasPeak" class="r" title="最大獲利 − 目前 / 最後損益:從最高點吐回去多少(唐奇安用 R,波動突破用 %)">回吐</th><th v-for="a in (hasAfter ? AFTER : [])" :key="a[0]" class="r" :title="'進場後 ' + a[1] + ' 的價格相對進場價(不管有沒有出場)'">{{ a[1] }}</th><th class="r">出場時間</th></tr></thead>
+      <thead><tr><th>幣種</th><th v-if="hasTf">週期</th><th>方向</th><th v-if="hasHealth">健康</th><th class="r">進場</th><th class="r">出場</th><th>結果</th><th class="r">損益%</th><th class="r">最大漲幅</th><th v-if="hasDD" class="r" title="進場後到平倉前,價格最不利的位置相對進場價(用來看停損該設多寬)">最大回撤</th><th v-if="hasPeak" class="r" title="最大獲利出現在進場後第幾小時">高點時間</th><th v-if="hasPeak" class="r" title="最大獲利 − 目前 / 最後損益:從最高點吐回去多少(唐奇安用 R,波動突破用 %)">回吐</th><th v-for="a in (hasAfter ? AFTER : [])" :key="a[0]" class="r" :title="'進場後 ' + a[1] + ' 的價格相對進場價(不管有沒有出場)'">{{ a[1] }}</th><th class="r">出場時間</th></tr></thead>
       <tbody>
         <tr v-for="(t, i) in hist.rows" :key="i" class="clickable" @click="$emit('coin', t.coin)">
           <td class="coin">{{ t.coin }}</td>
           <td v-if="hasTf"><span class="tfbadge">{{ tfLabel(t.tf) }}</span></td>
           <td><span class="dir" :class="t.dir === 'long' ? 'long' : 'short'">{{ t.dir === 'long' ? '做多' : '做空' }}</span></td>
           <td v-if="hasHealth" class="health" :title="healthTip(t)"><template v-if="t.health">{{ HEALTH[t.health][0] }}</template><span v-else class="tsmall">—</span></td>
-          <td v-if="hasHealth" class="regime" :title="regimeTip(t)">
-            <template v-if="hasRegime(t)">
-              <span :class="t.ema200_dist >= 0 ? 'long' : 'short'">幣 {{ sgn(t.ema200_dist || 0) }}</span>
-              <small>BTC <b :class="(t.btc_ema200 || 0) >= 0 ? 'long' : 'short'">{{ (t.btc_ema200 || 0) >= 0 ? '▲' : '▼' }}{{ sgn(Math.abs(t.btc_ema200 || 0)).replace('+', '') }}</b><template v-if="t.breadth"> · 廣度 {{ t.breadth.toFixed(0) }}%</template></small>
-            </template>
-            <span v-else class="tsmall">—</span>
-          </td>
           <td class="r">{{ fmtPrice(t.entry) }}</td>
           <td class="r">{{ t.outcome === 'cancel' ? '—' : fmtPrice(t.cur) }}</td>
           <td><span class="otag" :class="outcomeCls(t.outcome, t.pnl_pct)">{{ outcomeCN(t.outcome, t.pnl_pct) }}</span></td>
@@ -347,9 +327,6 @@ function tpStatusCls(t) {
 <style scoped>
 .health { white-space: nowrap; cursor: help; }
 .nowrap { white-space: nowrap; }
-.regime { white-space: nowrap; cursor: help; font-family: var(--f-mono); font-size: 12px; }
-.regime small { display: block; font-size: 10.5px; color: var(--c-mut); margin-top: 2px; }
-.regime small b { font-weight: 600; }
 /* 欄位多(脈衝星v12 加了 1H~8H、健康、EMA200)時不要把方向 / 幣種 / 表頭擠成兩行,改成表格左右捲 */
 .grid th, .grid .dir, .grid .coin { white-space: nowrap; }
 .pendtag { margin-left: 6px; font-size: 10px; color: var(--c-gold-b); background: var(--c-gold-soft); border-radius: 6px; padding: 1px 5px; white-space: nowrap; font-family: var(--f-mono); }
