@@ -1,6 +1,8 @@
 package cache
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -170,5 +172,22 @@ func TestWallFilledWhenPriceReaches(t *testing.T) {
 	}
 	if len(e.hist) != 1 || e.hist[0].End != "filled" {
 		t.Fatalf("hist %+v", e.hist)
+	}
+}
+
+// 沒有牆的幣:bids / asks 要是空陣列,JSON 不能是 null(前端會讀 .length 直接壞掉)
+func TestWallsNoNullJSON(t *testing.T) {
+	e := newTestWalls()
+	bids, asks := fakeBook(nil, nil)
+	c := e.buildWallCoin("AAA", "binance", bids, asks, time.Unix(1_700_000_000, 0))
+	e.coins["AAA"] = c
+	b, _ := json.Marshal((&Store{walls: e}).Walls(WallQuery{}))
+	for _, bad := range []string{`"bids":null`, `"asks":null`, `"okx":null`, `"rows":null`} {
+		if strings.Contains(string(b), bad) {
+			t.Fatalf("%s in %s", bad, b)
+		}
+	}
+	if b, _ := json.Marshal((&Store{walls: newTestWalls()}).Walls(WallQuery{})); strings.Contains(string(b), "null") {
+		t.Fatalf("empty: %s", b)
 	}
 }

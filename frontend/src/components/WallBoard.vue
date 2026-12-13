@@ -57,7 +57,7 @@ async function loadHist() {
   const p = new URLSearchParams({ coin: histCoin.value, window: cfg.win, mult: cfg.mult, min_usd: cfg.min_usd, min_age: cfg.min_age })
   try {
     const r = await authFetch('/api/walls/history?' + p)
-    if (r.ok) hist.value = await r.json()
+    if (r.ok) hist.value = (await r.json()) || []
   } catch (e) { /* 次要 */ }
 }
 function openHist(coin) {
@@ -79,7 +79,8 @@ watch(() => cfg.refresh, restart)
 onMounted(() => { load(); restart() })
 onUnmounted(() => { clearInterval(timer); clearTimeout(coinT) })
 
-const rows = computed(() => (data.value && data.value.rows) || [])
+// 後端舊版沒有牆時 bids / asks 會是 null,這裡一律補成空陣列
+const rows = computed(() => ((data.value && data.value.rows) || []).map((r) => ({ ...r, bids: r.bids || [], asks: r.asks || [] })))
 const withWalls = computed(() => rows.value.filter((r) => r.near >= 0).length)
 const depth = computed(() => (data.value && data.value.depth) || null)
 const health = computed(() => {

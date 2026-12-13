@@ -507,7 +507,7 @@ func (s *Store) Walls(q WallQuery) WallResp {
 		return WallResp{}
 	}
 	q.norm()
-	resp := WallResp{Depth: e.depth.Status(), Started: true}
+	resp := WallResp{Depth: e.depth.Status(), Started: true, Rows: []WallRow{}}
 	want := map[string]bool{}
 	for _, c := range strings.Split(strings.ToUpper(q.Coin), ",") {
 		if c = strings.TrimSpace(c); c != "" {
@@ -516,7 +516,7 @@ func (s *Store) Walls(q WallQuery) WallResp {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	resp.OKX, resp.OKXErr, resp.Universe = append([]string(nil), e.okxWant...), e.okxErr, len(e.universe)
+	resp.OKX, resp.OKXErr, resp.Universe = append([]string{}, e.okxWant...), e.okxErr, len(e.universe)
 	if !e.lastScan.IsZero() {
 		resp.LastScan = e.lastScan.UnixMilli()
 	}
@@ -551,7 +551,7 @@ func (e *wallsEngine) row(coin string, rank int, c *wallCoin, q WallQuery, now t
 	med := wallMedian(c, q.Range)
 	r := WallRow{Coin: coin, Rank: rank, Src: c.Src, Mid: c.Mid, BidCov: c.BidCov, AskCov: c.AskCov, Median: med, Near: -1}
 	pick := func(side string, bs []wallBucket) []WallItem {
-		var out []WallItem
+		out := []WallItem{} // 沒有牆也回空陣列,不要回 null(前端會讀 .length)
 		for _, b := range bs {
 			d := bucketDist(b, c.Mid)
 			if d > q.Range {
