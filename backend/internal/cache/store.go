@@ -147,6 +147,7 @@ type Store struct {
 
 	bollEMABook    *microBook                   // 布林EMA 4H 突破蓄勢 多空 (admin, microrev.go)
 	surge          *surgeEngine                 // 爆量脈搏斥候:全700檔相對爆量偵測 (surge.go)
+	walls          *wallsEngine                 // 掛單牆:前 200 幣訂單簿大掛單 (walls.go)
 	ema200         *ema200Engine                // EMA200 穿越監控(4H,爆量脈搏面板的幣)(ema200.go)
 	pulsarV3Book   *microBook                   // 脈衝星(VIP):ATR 自適應止損 + 追尾 runner (microrev.go)
 	pulsarV12Book  *microBook                   // 脈衝星v12:v3 條件盤中成立即進(不等收K)(microrev.go)

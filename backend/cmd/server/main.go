@@ -145,8 +145,10 @@ func main() {
 		}
 	}()
 
-	// (order-book wall board removed: its per-coin Binance depth polling was the
-	// biggest steady API-weight consumer and unrelated to the paper strategy.)
+	// 掛單牆(管理員資訊頁):成交額前 200 幣的訂單簿。改用幣安 WebSocket 增量推送(不吃 API 權重),
+	// 只有剛連上 / 漏事件時才用 REST 抓一次快照(限速每分鐘 8 次);BTC / ETH 這類看不遠的幣用 OKX 補。
+	// (舊版掛單牆是每個幣一直用 REST 抓深度,吃掉最多 API 權重,已移除。)
+	store.StartWalls()
 
 	// liquidation feed (OKX), polled + accumulated
 	go func() {

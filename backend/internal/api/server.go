@@ -199,7 +199,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/api/ema200-history", s.gateTab("ema200", s.handleEMA200History)) // EMA200 穿越紀錄(DB 分頁)
 	// 消息雷達(資訊落差):總覽 / 事件分頁 / 價格反應統計 / 模擬單
 	mux.HandleFunc("/api/newsalpha", s.gateTab("newsalpha", s.handleNewsAlpha))
-	mux.HandleFunc("/api/patterns", s.gateTab("patterns", s.handlePatterns)) // 型態掃描(?key=型態)
+	mux.HandleFunc("/api/patterns", s.gateTab("patterns", s.handlePatterns))      // 型態掃描(?key=型態)
+	mux.HandleFunc("/api/walls", s.gateTab("walls", s.handleWalls))               // 掛單牆(頁面設定都帶在參數)
+	mux.HandleFunc("/api/walls/history", s.gateTab("walls", s.handleWallHistory)) // 掛單牆回看
 	mux.HandleFunc("/api/newsalpha-events", s.gateTab("newsalpha", s.handleNewsAlphaEvents))
 	mux.HandleFunc("/api/newsalpha-stats", s.gateTab("newsalpha", s.handleNewsAlphaStats))
 	mux.HandleFunc("/api/newsalpha-book", s.gateTab("newsalpha", s.handleNewsAlphaBook))
@@ -873,6 +875,13 @@ func (s *Server) handleOrderBlockV2(w http.ResponseWriter, r *http.Request) {
 
 func atoi(s string) int     { n, _ := strconv.Atoi(strings.TrimSpace(s)); return n }
 func atoi64(s string) int64 { n, _ := strconv.ParseInt(strings.TrimSpace(s), 10, 64); return n }
+func atof(s string) float64 {
+	f, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	if err != nil || f != f {
+		return 0
+	}
+	return f
+}
 
 // handleStratHistory serves one page of a strategy's CLOSED history straight from
 // MySQL (unbounded, time-filtered), with stats aggregated over the full range.
@@ -1132,6 +1141,23 @@ func (s *Server) handleEMA200History(w http.ResponseWriter, r *http.Request) {
 // handlePatterns serves 型態掃描:?key=<型態> 回那個型態的列表(相似度降冪)+ 16 種型態的分數摘要。
 func (s *Server) handlePatterns(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.store.Patterns(r.URL.Query().Get("key"), r.URL.Query().Get("tf")))
+}
+
+// handleWalls serves 掛單牆:range(±%)、mult(中位數幾倍)、min_usd、min_age(秒)、top、n(前幾名)、sort(size/near)、coin。
+func (s *Server) handleWalls(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	writeJSON(w, s.store.Walls(cache.WallQuery{
+		Range: atof(q.Get("range")), Mult: atof(q.Get("mult")), MinUSD: atof(q.Get("min_usd")),
+		MinAge: atoi(q.Get("min_age")), Top: atoi(q.Get("top")), N: atoi(q.Get("n")),
+		Sort: q.Get("sort"), Coin: q.Get("coin"),
+	}))
+}
+
+// handleWallHistory serves 掛單牆回看:coin(空 = 全部)、window(1h/4h/24h)、mult、min_usd、min_age。
+func (s *Server) handleWallHistory(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	win := map[string]time.Duration{"1h": time.Hour, "4h": 4 * time.Hour, "24h": 24 * time.Hour}[q.Get("window")]
+	writeJSON(w, s.store.WallHistory(q.Get("coin"), win, atof(q.Get("mult")), atof(q.Get("min_usd")), atoi(q.Get("min_age"))))
 }
 
 func (s *Server) handleNewsAlpha(w http.ResponseWriter, r *http.Request) {

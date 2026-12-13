@@ -80,6 +80,7 @@ var tabMeta = []struct {
 	{"patterns", "型態掃描", "admin", false},    // 成交額前 200 幣的 1H 經典型態相似度
 	{"orderblockv2", "太陽", "admin", false},  // 原訂單塊v2(SMC 訂單塊 + 斐波深回撤)
 	{"polyscout", "聰明錢共識", "admin", false},  // Polymarket CRYPTO 一致性篩選(管理員)
+	{"walls", "掛單牆", "admin", false},        // 成交額前 200 幣的訂單簿大掛單(幣安 WS + OKX 補 BTC/ETH)
 	// 管理功能:永遠鎖在 admin,不開放調整
 	{"admin", "管理後台", "admin", true},
 	{"referral", "推廣管理", "admin", true},
@@ -284,6 +285,7 @@ var tabOfRoute = map[string]string{
 	"/api/admin/surge":   "surge", "/api/pulsarv3": "pulsarv3", "/api/pulsarv12": "pulsarv12", "/api/pulsarv13": "pulsarv13", "/api/pulsarv14": "pulsarv14", "/api/patterns": "patterns", "/api/donchian": "donchian", "/api/donchianv2": "donchianv2", "/api/donchianv3": "donchianv3", "/api/donchianv4": "donchianv4", "/api/donchianv5": "donchianv5", "/api/donchianv6": "donchianv6", "/api/donchianv7": "donchianv7", "/api/donchianv8": "donchianv8", "/api/donchianv9": "donchianv9", "/api/volbrk": "volbrk",
 	"/api/newsalpha": "newsalpha", "/api/newsalpha-events": "newsalpha", "/api/newsalpha-stats": "newsalpha", "/api/newsalpha-book": "newsalpha",
 	"/api/orderblockv2": "orderblockv2",
+	"/api/walls":        "walls", "/api/walls/history": "walls",
 }
 
 // RouteTabs lists the (route → tab) pairs, sorted, for diagnostics.

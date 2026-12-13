@@ -29,6 +29,7 @@ import WhaleBoard from './components/WhaleBoard.vue'
 import PolyscoutBoard from './components/PolyscoutBoard.vue'
 import NewsAlphaBoard from './components/NewsAlphaBoard.vue'
 import PatternBoard from './components/PatternBoard.vue'
+import WallBoard from './components/WallBoard.vue'
 import CandleChart from './components/CandleChart.vue'
 import { ROUTE_TABS } from './router'
 
@@ -1829,7 +1830,7 @@ const TAB_MIN_ROLE_FALLBACK = {
   paper: 'vip', emaonly: 'vip',
   sr: 'vip', ema200: 'vip',
   admin: 'admin', referral: 'admin', conv: 'vip', pulsarv12: 'vip',
-  gamble: 'admin', bollema: 'admin', surge: 'admin', pulsarv3: 'admin', pulsarv13: 'admin', pulsarv14: 'admin', donchian: 'admin', donchianv2: 'admin', donchianv3: 'admin', donchianv4: 'admin', donchianv5: 'admin', donchianv6: 'admin', donchianv7: 'admin', donchianv8: 'admin', donchianv9: 'admin', volbrk: 'admin', orderblockv2: 'admin', srmtf: 'admin', polyscout: 'admin', newsalpha: 'admin', patterns: 'admin',
+  gamble: 'admin', bollema: 'admin', surge: 'admin', pulsarv3: 'admin', pulsarv13: 'admin', pulsarv14: 'admin', donchian: 'admin', donchianv2: 'admin', donchianv3: 'admin', donchianv4: 'admin', donchianv5: 'admin', donchianv6: 'admin', donchianv7: 'admin', donchianv8: 'admin', donchianv9: 'admin', volbrk: 'admin', orderblockv2: 'admin', srmtf: 'admin', polyscout: 'admin', newsalpha: 'admin', patterns: 'admin', walls: 'admin',
 }
 const tabPerms = ref({})
 const tabKinds = ref({}) // tab → 'info' | 'signal'(後台可調,見 /api/tab-kinds)
@@ -1893,7 +1894,7 @@ const TAB_NAMES = {
   sectors: '板塊強弱', robinhood: 'Robinhood', whales: '名人動向', articles: '文章專欄', oi: 'OI 儀表板', signals: '多空推薦',
   radar: '爆發雷達', scorelog: '訊號紀錄', paper: '星軌', gamble: '超新星', emaonly: '銀河', conv: '冥王星',
   sr: '支撐壓力', ema200: 'EMA200 穿越', bollema: '海王星', surge: '爆量脈搏', pulsarv3: '脈衝星v3',
-  pulsarv12: '脈衝星', pulsarv13: '脈衝星v13', pulsarv14: '脈衝星v14', donchian: '唐奇安', donchianv2: '唐奇安v2', donchianv3: '唐奇安v3', donchianv4: '唐奇安v4', donchianv5: '唐奇安v5', donchianv6: '唐奇安v6', donchianv7: '唐奇安v7', donchianv8: '唐奇安v8', donchianv9: '唐奇安v9', volbrk: '波動突破', orderblockv2: '太陽', srmtf: '反轉訊號', polyscout: '聰明錢共識', newsalpha: '消息雷達', patterns: '型態掃描',
+  pulsarv12: '脈衝星', pulsarv13: '脈衝星v13', pulsarv14: '脈衝星v14', donchian: '唐奇安', donchianv2: '唐奇安v2', donchianv3: '唐奇安v3', donchianv4: '唐奇安v4', donchianv5: '唐奇安v5', donchianv6: '唐奇安v6', donchianv7: '唐奇安v7', donchianv8: '唐奇安v8', donchianv9: '唐奇安v9', volbrk: '波動突破', orderblockv2: '太陽', srmtf: '反轉訊號', polyscout: '聰明錢共識', newsalpha: '消息雷達', patterns: '型態掃描', walls: '掛單牆',
 }
 function tabName(t) { return TAB_NAMES[t] || '' }
 // 導覽列改為「身分 × 類型」二維:每個身分列(公開/會員/VIP)再拆資訊 / 訊號兩列。
@@ -1921,7 +1922,7 @@ const NAV_ORDER = [
   'ranking', 'list', 'heatmap', 'events', 'flow', 'capital', 'upbit', 'news', 'funding', 'unlock', 'sectors', 'robinhood', 'whales', 'articles',
   'oi', 'signals', 'scorelog', 'radar',
   'paper', 'emaonly', 'conv', 'sr', 'ema200', 'pulsarv12',
-  'admin', 'referral', 'polyscout', 'gamble', 'bollema', 'surge', 'pulsarv3', 'pulsarv13', 'pulsarv14', 'donchian', 'donchianv2', 'donchianv3', 'donchianv4', 'donchianv5', 'donchianv6', 'donchianv7', 'donchianv8', 'donchianv9', 'volbrk', 'orderblockv2', 'srmtf', 'newsalpha', 'patterns',
+  'admin', 'referral', 'polyscout', 'gamble', 'bollema', 'surge', 'pulsarv3', 'pulsarv13', 'pulsarv14', 'donchian', 'donchianv2', 'donchianv3', 'donchianv4', 'donchianv5', 'donchianv6', 'donchianv7', 'donchianv8', 'donchianv9', 'volbrk', 'orderblockv2', 'srmtf', 'newsalpha', 'patterns', 'walls',
 ]
 // 這個標籤該不該出現在這一格:身分列與類型對得上就顯示。
 // 公開/會員/VIP 三列「一律顯示」(不論目前身分能否進入)—— 未登入者也看得到會員/VIP
@@ -2518,6 +2519,7 @@ watch([role, tabPerms, authReady], () => {
           <button v-if="inGroup('polyscout', grp[0])" :class="{ active: mainTab === 'polyscout', lk: !canTab('polyscout') }" @click="navTo('polyscout')">聰明錢共識<i v-if="!canTab('polyscout')" class="navlk">🔒</i></button>
           <button v-if="inGroup('newsalpha', grp[0])" :class="{ active: mainTab === 'newsalpha', lk: !canTab('newsalpha') }" @click="navTo('newsalpha')">消息雷達<i v-if="!canTab('newsalpha')" class="navlk">🔒</i></button>
           <button v-if="inGroup('patterns', grp[0])" :class="{ active: mainTab === 'patterns', lk: !canTab('patterns') }" @click="navTo('patterns')">型態掃描<i v-if="!canTab('patterns')" class="navlk">🔒</i></button>
+          <button v-if="inGroup('walls', grp[0])" :class="{ active: mainTab === 'walls', lk: !canTab('walls') }" @click="navTo('walls')">掛單牆<i v-if="!canTab('walls')" class="navlk">🔒</i></button>
         </div>
       </div>
       </template>
@@ -2784,6 +2786,7 @@ watch([role, tabPerms, authReady], () => {
     <!-- 消息雷達(資訊落差):事件流 + 價格反應統計 + 觀察模擬單 -->
     <!-- 型態掃描(1H,成交額前 200)-->
     <PatternBoard v-else-if="mainTab === 'patterns' && canTab('patterns')" />
+    <WallBoard v-else-if="mainTab === 'walls' && canTab('walls')" @coin="openDetail" />
     <NewsAlphaBoard
       v-else-if="mainTab === 'newsalpha' && canTab('newsalpha')"
       :can-exit="can('admin')"
