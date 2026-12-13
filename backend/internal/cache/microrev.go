@@ -872,13 +872,13 @@ func (s *Store) microRun(b *microBook, coin string, cs []exchange.Candle, now ti
 		exit, outcome, px := false, "", 0.0
 		// SL / TP = 0 代表沒有價格止損 / 止盈(流星:純計時出場),不檢查。
 		if open.Dir == "long" {
-			if open.SL > 0 && last.Low <= open.SL {
+			if open.SL > 0 && slCheckableAt(open, last.Ts) && last.Low <= open.SL {
 				exit, outcome, px = true, slOutcome(open), open.SL
 			} else if open.TP > 0 && last.High >= open.TP {
 				exit, outcome, px = true, "tp3", open.TP
 			}
 		} else {
-			if open.SL > 0 && last.High >= open.SL {
+			if open.SL > 0 && slCheckableAt(open, last.Ts) && last.High >= open.SL {
 				exit, outcome, px = true, slOutcome(open), open.SL
 			} else if open.TP > 0 && last.Low <= open.TP {
 				exit, outcome, px = true, "tp3", open.TP

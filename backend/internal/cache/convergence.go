@@ -216,13 +216,13 @@ func (s *Store) runConv(coin string, cs []exchange.Candle, now time.Time) {
 		// Full-close only: final target / current stop / expiry.
 		exit, outcome, px := false, "", 0.0
 		if open.Dir == "long" {
-			if last.Low <= open.SL {
+			if slCheckableAt(open, last.Ts) && last.Low <= open.SL {
 				exit, outcome, px = true, slOutcome(open), open.SL
 			} else if last.High >= open.TP {
 				exit, outcome, px = true, "tp3", open.TP
 			}
 		} else {
-			if last.High >= open.SL {
+			if slCheckableAt(open, last.Ts) && last.High >= open.SL {
 				exit, outcome, px = true, slOutcome(open), open.SL
 			} else if last.Low <= open.TP {
 				exit, outcome, px = true, "tp3", open.TP

@@ -93,6 +93,11 @@ func setupTP(tr *PaperTrade, p *tpPlan) {
 // be=false keeps the original stop after TP1 (admin turned 保本 off); the TP2→鎖TP1
 // ratchet is 鎖利, not 保本, so it always applies.
 func stepTP(tr *PaperTrade, price float64, p *tpPlan, be bool, now time.Time) bool {
+	defer func(oldSL float64) { // 停損有移動 → 記下時間(收盤補檢查要用)
+		if tr.SL != oldSL {
+			tr.SLMovedMs = now.UnixMilli()
+		}
+	}(tr.SL)
 	// 最大漲幅:進場後最高有利波動%(峰值,含這次要平倉的價)。所有走 stepTP 的策略共用。
 	if g := pnl(tr.Dir, tr.Entry, price); g > tr.MaxGain {
 		tr.MaxGain = round2(g)
@@ -242,7 +247,16 @@ func applyBreakeven(tr *PaperTrade, price, at, buf float64) bool {
 	} else {
 		tr.SL = roundPx(tr.Entry * (1 - buf))
 	}
+	tr.SLMovedMs = time.Now().UnixMilli()
 	return true
+}
+
+// slCheckableAt 回報收盤補檢查能不能拿「開盤在 barTs 的這根 K」的最低 / 最高點去比對目前的停損。
+// 停損如果是在這根 K 期間才移上來的(例如盤中碰到 TP1 移保本),這根 K 的極端價可能發生在移動之前
+// —— 2026-12-07 太陽 BTC:23:00 開盤先掃到 46,481,23:35 碰 TP1 移保本 46,525,00:00 收盤補檢查
+// 拿整根最低價判成保本出場,但價格之後根本沒回到保本。這種 K 只交給盤中即時價檢查,下一根起照常。
+func slCheckableAt(tr *PaperTrade, barTs int64) bool {
+	return tr.SLMovedMs < barTs
 }
 
 // slOutcome labels a stop-out by how far the trade got before stopping.

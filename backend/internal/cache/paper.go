@@ -132,6 +132,9 @@ type PaperTrade struct {
 	MaxDD float64 `json:"max_dd,omitempty"`
 	// 最大獲利(MaxGain)出現的時間(epoch ms;K 線算的記那根的開盤時間)。唐奇安、波動突破會記。
 	PeakMs int64 `json:"peak_ms,omitempty"`
+	// SLMovedMs:停損最後一次被往上 / 往下移的時間(分批止盈移保本、追尾…),只在記憶體。
+	// 收盤補檢查用它判斷「這根 K 的最低 / 最高點是不是發生在停損移動之前」(slCheckableAt)。
+	SLMovedMs int64 `json:"-"`
 	// 脈衝星進場因子(entrytags.go):收盤離前 24h 最高價 %(負 = 在高點下方)、BTC 前 4h 漲跌 %
 	High24Dist float64 `json:"high24_dist,omitempty"`
 	BTC4h      float64 `json:"btc_4h,omitempty"`
