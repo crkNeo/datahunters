@@ -76,13 +76,14 @@ const tfLabel = (tf) => (tf || '').toUpperCase()
 const hasAI = computed(() => props.book === 'pulsarv3' && (props.state?.open || []).some((t) => t.ai_score))
 // 進場後 N 小時的價格相對進場價漲跌%(後端 afterprice.go 回填):脈衝星v13 / v14 到 8H、波動突破到 16H。
 // 2026-12-13:VIP 脈衝星(pulsarv12)拿掉 1H/2H/4H/8H 欄(後端照記,CSV 看得到)
-const hasAfter = computed(() => props.book === 'pulsarv13' || props.book === 'pulsarv14' || props.book === 'volbrk')
+const isVB = computed(() => props.book === 'volbrk' || props.book === 'volbrkv2')
+const hasAfter = computed(() => props.book === 'pulsarv13' || props.book === 'pulsarv14' || isVB.value)
 // 脈衝星v12:進場健康度燈號(後端 pulsarhealth.go 依進場因子算)
 const hasHealth = computed(() => props.book === 'pulsarv12')
 const HEALTH = { green: ['🟢', '健康'], yellow: ['🟡', '謹慎'], red: ['🔴', '不健康'] }
 const healthTip = (t) => !t.health ? '這筆沒有進場因子資料' : HEALTH[t.health][1] + '|' + (t.health_flags && t.health_flags.length ? '紅旗:' + t.health_flags.join('、') : '沒有紅旗')
 const AFTER_ALL = [['after_1h', '1H', 1], ['after_2h', '2H', 2], ['after_4h', '4H', 4], ['after_8h', '8H', 8], ['after_16h', '16H', 16], ['after_24h', '24H', 24]]
-const AFTER = computed(() => AFTER_ALL.slice(0, props.book === 'volbrk' ? 5 : 4))
+const AFTER = computed(() => AFTER_ALL.slice(0, isVB.value ? 5 : 4))
 // 波動突破:沒有停損,記「最大回撤」(進場後到平倉前最不利的位置,≤ 0)
 // 唐奇安 / 唐奇安v2(v2 = 多一條吊燈停利:進場後最高 / 最低收盤 ∓ 3 × ATR(24))
 // v3 = 成交額前 30、336 根突破 + 通道寬度;出場 24 根通道 + 吊燈 4 × ATR。頁面規格跟 v2 一樣。
@@ -91,7 +92,7 @@ const isDC = computed(() => ['donchian', 'donchianv2', 'donchianv3', 'donchianv4
 const isDC2 = computed(() => ['donchianv2', 'donchianv3', 'donchianv4', 'donchianv5', 'donchianv6', 'donchianv7', 'donchianv8', 'donchianv9', 'donchianv10'].includes(props.book))
 const dcExitN = computed(() => (props.book === 'donchianv3' ? 24 : 12))
 const dcChandK = computed(() => (props.book === 'donchianv3' ? 4 : 3))
-const hasDD = computed(() => props.book === 'volbrk' || isDC.value)
+const hasDD = computed(() => isVB.value || isDC.value)
 // 唐奇安:給「之後調整止盈止損」用的資料,用 R(= 進場到停損的距離,也就是 3 × 進場時 ATR)表示,
 // 不同波動的幣才能放在一起比。高點時間 = 最大獲利出現在進場後第幾小時;回吐 = 最大獲利 − 目前 / 最後損益。
 const hasR = computed(() => isDC.value)
@@ -102,7 +103,7 @@ const inR = (t, v) => {
 }
 const peakAt = (t) => (t.peak_ms && t.max_gain > 0 && t.status !== 'pending' ? `第 ${Math.floor((t.peak_ms - Date.parse(t.open_time)) / 3600e3) + 1} 小時` : '—')
 // 高點時間 / 回吐:唐奇安、波動突破都顯示;回吐在唐奇安用 R,波動突破沒有停損(沒有 R)用 %
-const hasPeak = computed(() => hasR.value || props.book === 'volbrk')
+const hasPeak = computed(() => hasR.value || isVB.value)
 const giveback = (t) => {
   if (!(t.max_gain > 0) || t.status === 'pending') return '—'
   const gb = t.max_gain - (t.pnl_pct || 0)
@@ -150,11 +151,11 @@ function exitTip(t) {
 // 還沒到時間(或剛到、下一分鐘才補)→「待」;到了卻沒有值 → 「—」
 const afterWait = (t, h) => Date.now() < Date.parse(t.open_time) + h * 3600e3 + 3 * 60e3
 // 波動突破:沒有止損 / 止盈,UTC 換日(台北 08:00)收盤平倉 → 進行中顯示「還剩多久換日」
-const hasTimer = computed(() => props.book === 'volbrk')
+const hasTimer = computed(() => isVB.value)
 // 唐奇安:沒有止盈(獲利靠通道出場)→ TP 欄換成「目前的 ATR(24)」,每小時收盤後更新
 const hasATR = computed(() => isDC.value)
 // 沒有止盈的書(唐奇安改顯示 ATR、波動突破換日平倉)→ 不顯示永遠是「—」的 TP1 / TP2 / 最終
-const noTP = computed(() => hasATR.value || props.book === 'volbrk')
+const noTP = computed(() => hasATR.value || isVB.value)
 const atrPct = (t) => (t.cur > 0 && t.atr ? (t.atr / t.cur * 100).toFixed(2) + '%' : '')
 function atrTip(t) {
   const entryATR = Math.abs(t.entry - t.sl) / 3 // 停損 = 進場 ∓ 3×進場時的 ATR

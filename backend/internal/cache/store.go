@@ -164,6 +164,9 @@ type Store struct {
 	donchianV9Book  *microBook                   // 唐奇安v9:v8 + 突破前 7 天通道寬度 ≤ 25% 才進
 	donchianV10Book *microBook                   // 唐奇安v10:v8 + 24h 上漲的幣超過 60% 就不做多
 	dcV3Hist        map[string][]exchange.Candle // 唐奇安v3 每個幣的長 1h 歷史(只在 ticker goroutine 用)
+	volBrkV2Book    *microBook                   // 波動突破v2:幣池換日固定 + 20% 止盈
+	vbEng2          *hourEngine
+	vbDay           vbDayPool                    // v2 今天固定的幣池(只在 VolBrkTick 的 goroutine 用)
 	volBrkBook      *microBook                   // 波動突破:UTC 日開盤 + 0.5×前日振幅觸價做多、換日平倉 (volbrk.go)
 	dcEng, vbEng    *hourEngine                  // 上面兩本的每小時排程狀態
 	dcEng2          *hourEngine                  // 唐奇安v2 的每小時排程狀態
@@ -339,6 +342,7 @@ func NewStore(coins []string) *Store {
 	s.donchianV9Book = s.newDonchianV9Book()
 	s.donchianV10Book, s.dcEng10 = s.newDonchianV10Book(), &hourEngine{}
 	s.volBrkBook = s.newVolBrkBook()
+	s.volBrkV2Book, s.vbEng2 = s.newVolBrkV2Book(), &hourEngine{}
 	s.dcEng, s.vbEng, s.dcEng2, s.dcEng3, s.dcEng4, s.dcEng5, s.dcEng6, s.dcEng7, s.dcEng8, s.dcEng9 = &hourEngine{}, &hourEngine{}, &hourEngine{}, &hourEngine{}, &hourEngine{}, &hourEngine{}, &hourEngine{}, &hourEngine{}, &hourEngine{}, &hourEngine{}
 	s.ptStore = newPatternStore()
 	s.newsBook = newNewsAlphaBook()
@@ -382,6 +386,7 @@ func NewStore(coins []string) *Store {
 		s.donchianV9Book.trades = db.loadTrades("donchianv9")
 		s.donchianV10Book.trades = db.loadTrades("donchianv10")
 		s.volBrkBook.trades = db.loadTrades("volbrk")
+		s.volBrkV2Book.trades = db.loadTrades("volbrkv2")
 		s.newsBook.trades = db.loadTrades("newsalpha")
 		s.news.events = db.loadRecentNews(naKeepEvents)
 		for _, ev := range s.news.events { // 重啟前的事件不再花 AI 額度

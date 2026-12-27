@@ -77,6 +77,7 @@ var tabMeta = []struct {
 	{"donchianv9", "唐奇安v9", "admin", false},   // v8 + 盤整夠窄才進
 	{"donchianv10", "唐奇安v10", "admin", false}, // v8 + 大盤一起漲時不做多
 	{"volbrk", "波動突破", "admin", false},        // 日內波動率突破(只做多,換日平倉)
+	{"volbrkv2", "波動突破v2", "admin", false},    // 幣池換日固定 + 20% 止盈
 	{"newsalpha", "消息雷達", "admin", false},     // 消息面 / 資訊落差:事件流 + 價格反應統計 + 模擬單
 	{"patterns", "型態掃描", "admin", false},      // 成交額前 200 幣的 1H 經典型態相似度
 	{"orderblockv2", "太陽", "admin", false},    // 原訂單塊v2(SMC 訂單塊 + 斐波深回撤)
@@ -97,7 +98,7 @@ var tabDefaultKind = map[string]string{
 	"paper": "signal", "gamble": "signal", "emaonly": "signal", "conv": "signal",
 	"bollema": "signal",
 	"srmtf":   "signal",
-	"surge":   "signal", "pulsarv3": "signal", "pulsarv12": "signal", "pulsarv13": "signal", "pulsarv14": "signal", "donchian": "signal", "donchianv2": "signal", "donchianv3": "signal", "donchianv4": "signal", "donchianv5": "signal", "donchianv6": "signal", "donchianv7": "signal", "donchianv8": "signal", "donchianv9": "signal", "donchianv10": "signal", "volbrk": "signal",
+	"surge":   "signal", "pulsarv3": "signal", "pulsarv12": "signal", "pulsarv13": "signal", "pulsarv14": "signal", "donchian": "signal", "donchianv2": "signal", "donchianv3": "signal", "donchianv4": "signal", "donchianv5": "signal", "donchianv6": "signal", "donchianv7": "signal", "donchianv8": "signal", "donchianv9": "signal", "donchianv10": "signal", "volbrk": "signal", "volbrkv2": "signal",
 	"newsalpha":    "signal",
 	"orderblockv2": "signal",
 }
@@ -283,7 +284,7 @@ var tabOfRoute = map[string]string{
 	"/api/conv": "conv", "/api/sr": "sr", "/api/ema200": "ema200", "/api/ema200-history": "ema200", "/api/whales": "whales",
 	"/api/admin/bollema": "bollema",
 	"/api/srmtf":         "srmtf",
-	"/api/admin/surge":   "surge", "/api/pulsarv3": "pulsarv3", "/api/pulsarv12": "pulsarv12", "/api/pulsarv13": "pulsarv13", "/api/pulsarv14": "pulsarv14", "/api/patterns": "patterns", "/api/donchian": "donchian", "/api/donchianv2": "donchianv2", "/api/donchianv3": "donchianv3", "/api/donchianv4": "donchianv4", "/api/donchianv5": "donchianv5", "/api/donchianv6": "donchianv6", "/api/donchianv7": "donchianv7", "/api/donchianv8": "donchianv8", "/api/donchianv9": "donchianv9", "/api/donchianv10": "donchianv10", "/api/volbrk": "volbrk",
+	"/api/admin/surge":   "surge", "/api/pulsarv3": "pulsarv3", "/api/pulsarv12": "pulsarv12", "/api/pulsarv13": "pulsarv13", "/api/pulsarv14": "pulsarv14", "/api/patterns": "patterns", "/api/donchian": "donchian", "/api/donchianv2": "donchianv2", "/api/donchianv3": "donchianv3", "/api/donchianv4": "donchianv4", "/api/donchianv5": "donchianv5", "/api/donchianv6": "donchianv6", "/api/donchianv7": "donchianv7", "/api/donchianv8": "donchianv8", "/api/donchianv9": "donchianv9", "/api/donchianv10": "donchianv10", "/api/volbrk": "volbrk", "/api/volbrkv2": "volbrkv2",
 	"/api/newsalpha": "newsalpha", "/api/newsalpha-events": "newsalpha", "/api/newsalpha-stats": "newsalpha", "/api/newsalpha-book": "newsalpha",
 	"/api/orderblockv2": "orderblockv2",
 	"/api/walls":        "walls", "/api/walls/history": "walls", "/api/walls/coins": "walls", "/api/walls/cards": "walls",

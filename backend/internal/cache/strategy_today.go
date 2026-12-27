@@ -35,6 +35,7 @@ var stratTabKey = [][2]string{
 	{"donchianv9", "donchianv9"},
 	{"donchianv10", "donchianv10"},
 	{"volbrk", "volbrk"},
+	{"volbrkv2", "volbrkv2"},
 	{"newsalpha", "newsalpha"},
 	{"orderblockv2", "orderblockv2"},
 }

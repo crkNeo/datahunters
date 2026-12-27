@@ -850,12 +850,21 @@ async function loadDonchianV7() {
   }
 }
 const volbrk = ref(null)
-// 側欄數字只算真的持倉(待觸發的計畫一天可能上百筆,不算)
-const volbrkHeld = computed(() => (volbrk.value?.open || []).filter((t) => t.status === 'open').length)
 async function loadVolBrk() {
   try {
     const res = await authFetch('/api/volbrk')
     if (res.ok) volbrk.value = await res.json()
+  } catch (e) {
+    /* secondary */
+  }
+}
+const volbrkv2 = ref(null)
+// 側欄數字只算真的持倉(待觸發的計畫一天可能上百筆,不算)
+const volbrkv2Held = computed(() => (volbrkv2.value?.open || []).filter((t) => t.status === 'open').length)
+async function loadVolBrkV2() {
+  try {
+    const res = await authFetch('/api/volbrkv2')
+    if (res.ok) volbrkv2.value = await res.json()
   } catch (e) {
     /* secondary */
   }
@@ -975,8 +984,12 @@ const microMeta = {
   },
 
   volbrk: {
-    title: '波動突破 · 開盤 + 0.5×前日振幅 · 只做多 · 日內', load: loadVolBrk, get: () => volbrk.value,
-    help: '<b>一句話：每天先算好「今天開盤 + 半個昨天振幅」這條線，價格衝過去就買，當天收盤（台北早上 8:00）一定賣掉。只做多。</b><br><b>【每天兩條線】</b>以 UTC 日為準（台北早上 8:00 換日）。前一日振幅 = 昨天最高 − 最低。<b>上緣</b> = 今天開盤 + 0.5 × 前一日振幅；<b>下緣</b> = 今天開盤 − 0.5 × 前一日振幅。<br><b>【趨勢過濾】</b>昨天收盤要在 20 日均線之上，今天才可以做多；否則今天不做。<br><b>【進場】</b>價格碰到上緣就以上緣買進（等於掛在上緣的突破買單；那一小時開盤就跳空在上緣之上，就用開盤價成交）。<b>每天最多一筆。</b>以下兩種情況當天不再交易：同一根 1 小時 K 同時碰到上緣和下緣（方向不明）、或先碰到下緣。<br><b>【出場】</b>UTC 換日那一刻（台北早上 8:00）用當天收盤價平倉，不留倉過夜。<b>沒有停損、也沒有止盈</b>，單筆最大虧損就是當天剩下時間的跌幅。<br><b>【最大回撤欄】</b>進場後到平倉前，價格最低跌到比進場價低多少 %（紅字）。進場那一小時用 1 分鐘 K 只算碰到上緣之後的部分，之後用每小時低點，盤中再用即時價補。累積一陣子後可以拿來判斷：如果設停損，會砍掉哪些後來其實賺錢的單、又能少虧多少。<br><b>【1H / 2H / 4H / 8H / 16H 欄】</b>進場後過了這麼多小時，價格比進場價漲跌多少 %（看的是「一直抱著」會怎樣，跟換日平倉無關，所以 16H 常常會超過平倉時間）。時間到了約 1 分鐘內自動補上，「待」= 時間還沒到。可以用來看換日平倉是不是太早或太晚。<br><b>【高點時間 / 回吐欄】</b>高點時間 = 最大獲利出現在進場後第幾小時；回吐 = 最大獲利 − 目前（或最後）損益，從最高點吐回去多少 %。如果常常中午前就到高點、到換日時吐回一大段，就代表可以考慮提早出場或加止盈。<br><b>【頁面上的「待觸發」】</b>今天趨勢過關、還沒碰到任何一條線的幣，「進場/觸發」欄就是今天的上緣（可以直接拿去掛條件單）；碰到下緣或同一根碰兩條線的就會從列表消失。「換日平倉」欄是離收盤還有多久。<br><b>【跟實盤的差別】</b>系統跟回測一樣，用已收的 1 小時 K 判斷有沒有碰到上緣，所以成交紀錄會晚一點出現（那一小時收盤後約 1 分鐘），成交價記上緣、時間記那一小時的開始。實盤建議直接在上緣掛<b>條件單（觸價市價單）</b>，比回測更即時，但也可能遇到插針觸價後馬上回落；台北早上 8:00 前要平倉並撤掉沒成交的單。<br><b>【幣池】</b>成交額前 200 的加密幣（排除代幣化股票）。<br><br>⚠️ 觀察用，只記錄、不會自動下真單（實盤設定成「全部跟單」也不會帶到）。非投資建議。',
+    title: '波動突破（已停用）· 開盤 + 0.5×前日振幅 · 只做多 · 日內', load: loadVolBrk, get: () => volbrk.value,
+    help: '<b>⛔ 2026-12-27 起停止進場，由波動突破v2 取代</b>。<b>這一頁的紀錄獲利記得太高</b>：先暴漲才擠進成交額前 200 的幣，會被補記成幾小時前用低價買進。11/04～12/26 這種單 90 筆 +815%，其餘真的買得到的 751 筆是 −469%。手上的單照原本規則在換日平倉，紀錄保留。<br><br><b>一句話：每天先算好「今天開盤 + 半個昨天振幅」這條線，價格衝過去就買，當天收盤（台北早上 8:00）一定賣掉。只做多。</b><br><b>【每天兩條線】</b>以 UTC 日為準（台北早上 8:00 換日）。前一日振幅 = 昨天最高 − 最低。<b>上緣</b> = 今天開盤 + 0.5 × 前一日振幅；<b>下緣</b> = 今天開盤 − 0.5 × 前一日振幅。<br><b>【趨勢過濾】</b>昨天收盤要在 20 日均線之上，今天才可以做多；否則今天不做。<br><b>【進場】</b>價格碰到上緣就以上緣買進（等於掛在上緣的突破買單；那一小時開盤就跳空在上緣之上，就用開盤價成交）。<b>每天最多一筆。</b>以下兩種情況當天不再交易：同一根 1 小時 K 同時碰到上緣和下緣（方向不明）、或先碰到下緣。<br><b>【出場】</b>UTC 換日那一刻（台北早上 8:00）用當天收盤價平倉，不留倉過夜。<b>沒有停損、也沒有止盈</b>，單筆最大虧損就是當天剩下時間的跌幅。<br><b>【最大回撤欄】</b>進場後到平倉前，價格最低跌到比進場價低多少 %（紅字）。進場那一小時用 1 分鐘 K 只算碰到上緣之後的部分，之後用每小時低點，盤中再用即時價補。累積一陣子後可以拿來判斷：如果設停損，會砍掉哪些後來其實賺錢的單、又能少虧多少。<br><b>【1H / 2H / 4H / 8H / 16H 欄】</b>進場後過了這麼多小時，價格比進場價漲跌多少 %（看的是「一直抱著」會怎樣，跟換日平倉無關，所以 16H 常常會超過平倉時間）。時間到了約 1 分鐘內自動補上，「待」= 時間還沒到。可以用來看換日平倉是不是太早或太晚。<br><b>【高點時間 / 回吐欄】</b>高點時間 = 最大獲利出現在進場後第幾小時；回吐 = 最大獲利 − 目前（或最後）損益，從最高點吐回去多少 %。如果常常中午前就到高點、到換日時吐回一大段，就代表可以考慮提早出場或加止盈。<br><b>【頁面上的「待觸發」】</b>今天趨勢過關、還沒碰到任何一條線的幣，「進場/觸發」欄就是今天的上緣（可以直接拿去掛條件單）；碰到下緣或同一根碰兩條線的就會從列表消失。「換日平倉」欄是離收盤還有多久。<br><b>【跟實盤的差別】</b>系統跟回測一樣，用已收的 1 小時 K 判斷有沒有碰到上緣，所以成交紀錄會晚一點出現（那一小時收盤後約 1 分鐘），成交價記上緣、時間記那一小時的開始。實盤建議直接在上緣掛<b>條件單（觸價市價單）</b>，比回測更即時，但也可能遇到插針觸價後馬上回落；台北早上 8:00 前要平倉並撤掉沒成交的單。<br><b>【幣池】</b>成交額前 200 的加密幣（排除代幣化股票）。<br><br>⚠️ 觀察用，只記錄、不會自動下真單（實盤設定成「全部跟單」也不會帶到）。非投資建議。',
+  },
+  volbrkv2: {
+    title: '波動突破v2 · 幣池換日固定 + 20% 止盈 · 只做多 · 日內', load: loadVolBrkV2, get: () => volbrkv2.value,
+    help: '<b>一句話：每天先算好「今天開盤 + 半個昨天振幅」這條線，價格衝過去就買，賺到 +20% 就賣，沒到就在當天收盤（台北早上 8:00）賣掉。只做多。</b><br><b>【跟舊版的差別】</b>① <b>幣池每天換日時固定</b>：台北早上 8:00 當下成交額前 200 的加密幣（排除代幣化股票），當天不再加新幣。舊版每小時更新幣池，先暴漲才擠進前 200 的幣會被補記成一早用低價買進，獲利記得太高。② <b>+20% 止盈</b>：衝高的單常在換日前吐回去。<br><b>【每天兩條線】</b>以 UTC 日為準。前一日振幅 = 昨天最高 − 最低。<b>上緣</b> = 今天開盤 + 0.5 × 前一日振幅；<b>下緣</b> = 今天開盤 − 0.5 × 前一日振幅。<br><b>【趨勢過濾】</b>昨天收盤要在 20 日均線之上，今天才做。<br><b>【進場】</b>價格碰到上緣就以上緣買進（那一小時開盤就在上緣之上，就用開盤價）。每天每個幣最多一筆。同一根 1 小時 K 同時碰到上緣和下緣、或先碰到下緣，當天不做。<br><b>【出場】</b>碰到 +20% → 止盈（盤中即時價約每 20 秒檢查，漏掉的由 1 小時 K 補）；沒碰到 → 台北早上 8:00 用當天收盤價平倉。<b>沒有停損</b>，單筆最大虧損就是當天剩下時間的跌幅。<br><b>【換日時伺服器沒開】</b>幣池會改在開機後固定，而且只收下一個整點之後才觸價的單；已經固定過的幣池重啟後會接回同一份。<br><b>【待觸發】</b>今天趨勢過關、還沒碰到任何一條線的幣，「進場/觸發」欄就是今天的上緣。成交紀錄在那一小時收盤後約 1 分鐘出現。<br><b>【回測（7/24～12/26，換日固定幣池，扣 0.15%）】</b>4894 筆合計 +1097%（沒有止盈 +108%）、最大回落 −1046%。<b>要注意</b>：獲利集中在 8 月中到 10 月初，10 月之後合計是虧的；成本如果是 0.3% 只剩 +363%；回測只含現在還在交易的幣，結果偏好看。先跑一個月看實際表現。<br><br>⚠️ 觀察用，只記錄、不會自動下真單（實盤設定成「全部跟單」也不會帶到）。非投資建議。',
   },
 
 
@@ -1026,7 +1039,7 @@ async function manualExit(t) {
 // admin-only: download the current strategy book's full trade history as CSV
 async function exportCSV() {
   const map = { paper: 'main', gamble: 'gamble', emaonly: 'emaonly' }
-  const bookName = map[mainTab.value] || (mainTab.value.startsWith('pulsar') || mainTab.value === 'donchian' || mainTab.value === 'donchianv2' || mainTab.value === 'donchianv3' || mainTab.value === 'donchianv4' || mainTab.value === 'donchianv5' || mainTab.value === 'donchianv6' || mainTab.value === 'donchianv7' || mainTab.value === 'donchianv8' || mainTab.value === 'donchianv9' || mainTab.value === 'donchianv10' || mainTab.value === 'volbrk' ? mainTab.value : '') // 脈衝星家族、唐奇安(v2)、波動突破:分頁名 = book 名
+  const bookName = map[mainTab.value] || (mainTab.value.startsWith('pulsar') || mainTab.value === 'donchian' || mainTab.value === 'donchianv2' || mainTab.value === 'donchianv3' || mainTab.value === 'donchianv4' || mainTab.value === 'donchianv5' || mainTab.value === 'donchianv6' || mainTab.value === 'donchianv7' || mainTab.value === 'donchianv8' || mainTab.value === 'donchianv9' || mainTab.value === 'donchianv10' || mainTab.value === 'volbrk' || mainTab.value === 'volbrkv2' ? mainTab.value : '') // 脈衝星家族、唐奇安(v2)、波動突破:分頁名 = book 名
   if (!bookName) return
   try {
     const res = await authFetch('/api/admin/export?book=' + bookName)
@@ -1597,9 +1610,9 @@ function loadAll() {
   if (canTab('donchianv2')) loadDonchianV2()
   if (canTab('donchianv8')) loadDonchianV8()
   if (canTab('donchianv10')) loadDonchianV10()
-  // 已停用的唐奇安版本不在導覽列上,只有用網址直接開那一頁時才載
+  // 已停用的版本不在導覽列上,只有用網址直接開那一頁時才載
   if (RETIRED_TABS.includes(mainTab.value) && canTab(mainTab.value)) microMeta[mainTab.value].load()
-  if (canTab('volbrk')) loadVolBrk()
+  if (canTab('volbrkv2')) loadVolBrkV2()
   if (canTab('orderblockv2')) loadOrderBlockV2()
   if (canTab('surge')) loadSurge()
   if (canTab('srmtf')) loadSRMTF()
@@ -1692,7 +1705,7 @@ async function installApp() {
 
 // tabs a push notification may deep-link to (from the ?tab= query on cold start
 // or a SW postMessage when the app is already open).
-const NAV_TABS = ['paper', 'gamble', 'emaonly', 'ranking', 'radar', 'signals', 'scorelog', 'sr', 'ema200', 'upbit', 'news', 'funding', 'unlock', 'robinhood', 'sectors', 'articles', 'conv', 'bollema', 'surge', 'pulsarv3', 'pulsarv12', 'pulsarv13', 'pulsarv14', 'donchian', 'donchianv2', 'donchianv3', 'donchianv4', 'donchianv5', 'donchianv6', 'donchianv7', 'donchianv8', 'donchianv9', 'donchianv10', 'volbrk', 'orderblockv2', 'srmtf', 'newsalpha', 'patterns', 'referral']
+const NAV_TABS = ['paper', 'gamble', 'emaonly', 'ranking', 'radar', 'signals', 'scorelog', 'sr', 'ema200', 'upbit', 'news', 'funding', 'unlock', 'robinhood', 'sectors', 'articles', 'conv', 'bollema', 'surge', 'pulsarv3', 'pulsarv12', 'pulsarv13', 'pulsarv14', 'donchian', 'donchianv2', 'donchianv3', 'donchianv4', 'donchianv5', 'donchianv6', 'donchianv7', 'donchianv8', 'donchianv9', 'donchianv10', 'volbrk', 'volbrkv2', 'orderblockv2', 'srmtf', 'newsalpha', 'patterns', 'referral']
 function gotoTab(t) { if (NAV_TABS.includes(t)) mainTab.value = t }
 
 // ---- 網址 ↔ 分頁 雙向同步 ----
@@ -1841,7 +1854,7 @@ const TAB_MIN_ROLE_FALLBACK = {
   paper: 'vip', emaonly: 'vip',
   sr: 'vip', ema200: 'vip',
   admin: 'admin', referral: 'admin', conv: 'vip', pulsarv12: 'vip',
-  gamble: 'admin', bollema: 'admin', surge: 'admin', pulsarv3: 'admin', pulsarv13: 'admin', pulsarv14: 'admin', donchian: 'admin', donchianv2: 'admin', donchianv3: 'admin', donchianv4: 'admin', donchianv5: 'admin', donchianv6: 'admin', donchianv7: 'admin', donchianv8: 'admin', donchianv9: 'admin', donchianv10: 'admin', volbrk: 'admin', orderblockv2: 'admin', srmtf: 'admin', polyscout: 'admin', newsalpha: 'admin', patterns: 'admin', walls: 'admin',
+  gamble: 'admin', bollema: 'admin', surge: 'admin', pulsarv3: 'admin', pulsarv13: 'admin', pulsarv14: 'admin', donchian: 'admin', donchianv2: 'admin', donchianv3: 'admin', donchianv4: 'admin', donchianv5: 'admin', donchianv6: 'admin', donchianv7: 'admin', donchianv8: 'admin', donchianv9: 'admin', donchianv10: 'admin', volbrk: 'admin', volbrkv2: 'admin', orderblockv2: 'admin', srmtf: 'admin', polyscout: 'admin', newsalpha: 'admin', patterns: 'admin', walls: 'admin',
 }
 const tabPerms = ref({})
 const tabKinds = ref({}) // tab → 'info' | 'signal'(後台可調,見 /api/tab-kinds)
@@ -1905,7 +1918,7 @@ const TAB_NAMES = {
   sectors: '板塊強弱', robinhood: 'Robinhood', whales: '名人動向', articles: '文章專欄', oi: 'OI 儀表板', signals: '多空推薦',
   radar: '爆發雷達', scorelog: '訊號紀錄', paper: '星軌', gamble: '超新星', emaonly: '銀河', conv: '冥王星',
   sr: '支撐壓力', ema200: 'EMA200 穿越', bollema: '海王星', surge: '爆量脈搏', pulsarv3: '脈衝星v3',
-  pulsarv12: '脈衝星', pulsarv13: '脈衝星v13', pulsarv14: '脈衝星v14', donchian: '唐奇安', donchianv2: '唐奇安v2', donchianv3: '唐奇安v3', donchianv4: '唐奇安v4', donchianv5: '唐奇安v5', donchianv6: '唐奇安v6', donchianv7: '唐奇安v7', donchianv8: '唐奇安v8', donchianv9: '唐奇安v9', donchianv10: '唐奇安v10', volbrk: '波動突破', orderblockv2: '太陽', srmtf: '反轉訊號', polyscout: '聰明錢共識', newsalpha: '消息雷達', patterns: '型態掃描', walls: '掛單牆',
+  pulsarv12: '脈衝星', pulsarv13: '脈衝星v13', pulsarv14: '脈衝星v14', donchian: '唐奇安', donchianv2: '唐奇安v2', donchianv3: '唐奇安v3', donchianv4: '唐奇安v4', donchianv5: '唐奇安v5', donchianv6: '唐奇安v6', donchianv7: '唐奇安v7', donchianv8: '唐奇安v8', donchianv9: '唐奇安v9', donchianv10: '唐奇安v10', volbrk: '波動突破', volbrkv2: '波動突破v2', orderblockv2: '太陽', srmtf: '反轉訊號', polyscout: '聰明錢共識', newsalpha: '消息雷達', patterns: '型態掃描', walls: '掛單牆',
 }
 function tabName(t) { return TAB_NAMES[t] || '' }
 // 導覽列改為「身分 × 類型」二維:每個身分列(公開/會員/VIP)再拆資訊 / 訊號兩列。
@@ -1925,17 +1938,17 @@ const NAV_GROUPS = computed(() => {
 const TAB_KIND_FALLBACK = {
   signals: 'signal', scorelog: 'signal', radar: 'signal',
   paper: 'signal', gamble: 'signal', emaonly: 'signal', conv: 'signal',
-  bollema: 'signal', surge: 'signal', pulsarv3: 'signal', pulsarv12: 'signal', pulsarv13: 'signal', pulsarv14: 'signal', donchian: 'signal', donchianv2: 'signal', donchianv3: 'signal', donchianv4: 'signal', donchianv5: 'signal', donchianv6: 'signal', donchianv7: 'signal', donchianv8: 'signal', donchianv9: 'signal', donchianv10: 'signal', volbrk: 'signal', orderblockv2: 'signal', srmtf: 'signal', newsalpha: 'signal',
+  bollema: 'signal', surge: 'signal', pulsarv3: 'signal', pulsarv12: 'signal', pulsarv13: 'signal', pulsarv14: 'signal', donchian: 'signal', donchianv2: 'signal', donchianv3: 'signal', donchianv4: 'signal', donchianv5: 'signal', donchianv6: 'signal', donchianv7: 'signal', donchianv8: 'signal', donchianv9: 'signal', donchianv10: 'signal', volbrk: 'signal', volbrkv2: 'signal', orderblockv2: 'signal', srmtf: 'signal', newsalpha: 'signal',
 }
 // 已停用的策略:頁籤拿掉,頁面留著(/donchianv3 這種網址還能看紀錄與沒出場的單)。
-const RETIRED_TABS = ['donchianv3', 'donchianv4', 'donchianv5', 'donchianv6', 'donchianv7', 'donchianv9']
+const RETIRED_TABS = ['donchianv3', 'donchianv4', 'donchianv5', 'donchianv6', 'donchianv7', 'donchianv9', 'volbrk']
 // 導覽列的顯示順序;分組是動態的,這裡只決定同一格內的先後。
 // 注意:跟上面的 NAV_TABS 是兩回事 —— 那個是推播深連結的白名單,少了 admin/oi/list 等。
 const NAV_ORDER = [
   'ranking', 'list', 'heatmap', 'events', 'flow', 'capital', 'upbit', 'news', 'funding', 'unlock', 'sectors', 'robinhood', 'whales', 'articles',
   'oi', 'signals', 'scorelog', 'radar',
   'paper', 'emaonly', 'conv', 'sr', 'ema200', 'pulsarv12',
-  'admin', 'referral', 'polyscout', 'gamble', 'bollema', 'surge', 'pulsarv3', 'pulsarv13', 'pulsarv14', 'donchian', 'donchianv2', 'donchianv8', 'donchianv10', 'volbrk', 'orderblockv2', 'srmtf', 'newsalpha', 'patterns', 'walls',
+  'admin', 'referral', 'polyscout', 'gamble', 'bollema', 'surge', 'pulsarv3', 'pulsarv13', 'pulsarv14', 'donchian', 'donchianv2', 'donchianv8', 'donchianv10', 'volbrkv2', 'orderblockv2', 'srmtf', 'newsalpha', 'patterns', 'walls',
 ]
 // 這個標籤該不該出現在這一格:身分列與類型對得上就顯示。
 // 公開/會員/VIP 三列「一律顯示」(不論目前身分能否進入)—— 未登入者也看得到會員/VIP
@@ -2507,8 +2520,8 @@ watch([role, tabPerms, authReady], () => {
           <button v-if="inGroup('donchianv10', grp[0])" :class="{ active: mainTab === 'donchianv10', lk: !canTab('donchianv10') }" @click="navTo('donchianv10', loadDonchianV10)">
             唐奇安v10<em v-if="donchianv10 && donchianv10.open.length" class="navbadge">{{ donchianv10.open.length }}</em><i v-if="!canTab('donchianv10')" class="navlk">🔒</i>
           </button>
-          <button v-if="inGroup('volbrk', grp[0])" :class="{ active: mainTab === 'volbrk', lk: !canTab('volbrk') }" @click="navTo('volbrk', loadVolBrk)">
-            波動突破<em v-if="volbrkHeld" class="navbadge">{{ volbrkHeld }}</em><i v-if="!canTab('volbrk')" class="navlk">🔒</i>
+          <button v-if="inGroup('volbrkv2', grp[0])" :class="{ active: mainTab === 'volbrkv2', lk: !canTab('volbrkv2') }" @click="navTo('volbrkv2', loadVolBrkV2)">
+            波動突破v2<em v-if="volbrkv2Held" class="navbadge">{{ volbrkv2Held }}</em><i v-if="!canTab('volbrkv2')" class="navlk">🔒</i>
           </button>
           <button v-if="inGroup('orderblockv2', grp[0])" :class="{ active: mainTab === 'orderblockv2', lk: !canTab('orderblockv2') }" @click="navTo('orderblockv2', loadOrderBlockV2)">
             太陽<em v-if="orderblockv2 && orderblockv2.open.length" class="navbadge">{{ orderblockv2.open.length }}</em><i v-if="!canTab('orderblockv2')" class="navlk">🔒</i>
@@ -2910,7 +2923,7 @@ watch([role, tabPerms, authReady], () => {
     <section v-else-if="micro && canTab(mainTab)">
       <div class="mk-head">
         <h2>{{ micro.title }}<span class="help" tabindex="0">?<span class="help-pop" v-html="micro.help"></span></span></h2>
-        <span class="mk-actions"><span class="mk-count" v-if="microState">進行中 {{ microState.open.length }}</span><button v-if="can('admin') && (mainTab.startsWith('pulsar') || mainTab === 'donchian' || mainTab === 'donchianv2' || mainTab === 'donchianv3' || mainTab === 'donchianv4' || mainTab === 'donchianv5' || mainTab === 'donchianv6' || mainTab === 'donchianv7' || mainTab === 'donchianv8' || mainTab === 'donchianv9' || mainTab === 'donchianv10' || mainTab === 'volbrk')" class="csvbtn" @click="exportCSV">⬇ 匯出 CSV</button><button class="clearbtn" @click="clearStrat(mainTab, micro.load, true)">清已結束</button><button class="clearbtn" @click="clearStrat(mainTab, micro.load, false)">全部</button></span>
+        <span class="mk-actions"><span class="mk-count" v-if="microState">進行中 {{ microState.open.length }}</span><button v-if="can('admin') && (mainTab.startsWith('pulsar') || mainTab === 'donchian' || mainTab === 'donchianv2' || mainTab === 'donchianv3' || mainTab === 'donchianv4' || mainTab === 'donchianv5' || mainTab === 'donchianv6' || mainTab === 'donchianv7' || mainTab === 'donchianv8' || mainTab === 'donchianv9' || mainTab === 'donchianv10' || mainTab === 'volbrk' || mainTab === 'volbrkv2')" class="csvbtn" @click="exportCSV">⬇ 匯出 CSV</button><button class="clearbtn" @click="clearStrat(mainTab, micro.load, true)">清已結束</button><button class="clearbtn" @click="clearStrat(mainTab, micro.load, false)">全部</button></span>
       </div>
       <p v-if="dcDiag" class="dcdiag" :class="{ warn: dcDiag.warn }">{{ dcDiag.text }}</p>
       <div class="shead-row" v-if="stratTagsOf(curStrat).length"><span class="shead-badge">{{ stratBadge(mainTab) }}</span><span v-for="tg in stratTagsOf(curStrat)" :key="tg" class="stag2"># {{ tg }}</span></div>

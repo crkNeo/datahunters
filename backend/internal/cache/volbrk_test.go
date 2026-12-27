@@ -81,14 +81,16 @@ func vbStore(t *testing.T, coin string, mod func(hours, daily []exchange.Candle)
 	mod(hours, daily)
 	s.candleCache.get(fmt.Sprintf("%s|1h|%d", coin, dcKlines), func() (any, error) { return hours, nil })
 	s.candleCache.get(fmt.Sprintf("%s|1d|%d", coin, vbDailyN), func() (any, error) { return daily, nil })
-	s.volBrkBook = s.newVolBrkBook()
-	s.vbEng = &hourEngine{seeded: true}
+	s.volBrkV2Book = s.newVolBrkV2Book()
+	s.volBrkV2Book.universe = func() []string { return []string{coin} }
+	s.vbEng2 = &hourEngine{seeded: true}
+	s.vbDay = vbDayPool{Day: day, From: day, Coins: []string{coin}}
 	return s, day
 }
 
 func TestVolBrkTickPendingThenFill(t *testing.T) {
 	s, day := vbStore(t, "AAA", func(_, _ []exchange.Candle) {})
-	b := s.volBrkBook
+	b := s.volBrkV2Book
 	s.VolBrkTick()
 	if len(b.trades) != 1 || b.trades[0].Status != "pending" || b.trades[0].Entry != 102 {
 		t.Fatalf("no touch yet → one pending plan at the upper line: %+v", b.trades)
@@ -99,20 +101,20 @@ func TestVolBrkTickPendingThenFill(t *testing.T) {
 	// 今天最新一根已收的 1h 碰到上緣 → 成交、待觸發的計畫拿掉
 	s2, _ := vbStore(t, "AAA", func(hours, _ []exchange.Candle) { hours[len(hours)-2].High = 102.5 })
 	s2.VolBrkTick()
-	tr := s2.volBrkBook.trades
-	if len(tr) != 1 || tr[0].Status != "open" || tr[0].Entry != 102 || tr[0].ID != fmt.Sprintf("volbrk|AAA|%d", day) {
+	tr := s2.volBrkV2Book.trades
+	if len(tr) != 1 || tr[0].Status != "open" || tr[0].Entry != 102 || tr[0].ID != fmt.Sprintf("volbrkv2|AAA|%d", day) {
 		t.Fatalf("fill at the upper line: %+v", tr)
 	}
-	s2.vbEng.bucket = 0
+	s2.vbEng2.bucket = 0
 	s2.VolBrkTick() // 每天最多一筆
-	if len(s2.volBrkBook.trades) != 1 {
+	if len(s2.volBrkV2Book.trades) != 1 {
 		t.Fatal("one trade per day")
 	}
 }
 
 func TestVolBrkTickTrendOffAndEOD(t *testing.T) {
 	s, day := vbStore(t, "AAA", func(_, daily []exchange.Candle) { daily[vbDailyN-2].Close = 99 })
-	b := s.volBrkBook
+	b := s.volBrkV2Book
 	// 昨天的持倉 → 換日用昨天的收盤平倉
 	b.trades = []*PaperTrade{{ID: "y", Coin: "AAA", Dir: "long", Entry: 100, Status: "open", OpenTime: time.UnixMilli(day - 5*dcBarMs)}}
 	s.VolBrkTick()
@@ -183,5 +185,93 @@ func TestVolBrkMaxGainPeak(t *testing.T) {
 	vbMaxGain(tr2, bars[:2])
 	if tr2.MaxGain != 1.2 || tr2.PeakMs != day+3*dcBarMs {
 		t.Fatalf("peak in the fill hour: %v at %v", tr2.MaxGain, tr2.PeakMs)
+	}
+}
+
+func TestVolBrkV2Pool(t *testing.T) {
+	day := int64(300) * vbDayMs
+	coins := []string{"AAA"}
+	b := &microBook{name: "volbrkv2", universe: func() []string { return coins }}
+	at := func(m int64) time.Time { return time.UnixMilli(day + m*60_000).UTC() }
+	s := &Store{}
+	if p := s.vbPool(b, at(1)); p.From != day || len(p.Coins) != 1 {
+		t.Fatalf("snapshot at the day change: %+v", p)
+	}
+	coins = []string{"AAA", "PUMP"} // 白天才擠進前 200 → 今天不加
+	if p := s.vbPool(b, at(600)); len(p.Coins) != 1 {
+		t.Fatalf("pool must stay fixed during the day: %+v", p)
+	}
+	if p := s.vbPool(b, at(24*60+1)); len(p.Coins) != 2 || p.From != day+vbDayMs {
+		t.Fatalf("next day takes a new pool: %+v", p)
+	}
+	// 換日時沒開機、14:20 才固定 → 15:00 之後觸價才算
+	if p := (&Store{}).vbPool(b, at(14*60+20)); p.From != day+15*dcBarMs {
+		t.Fatalf("late snapshot: %+v", p)
+	}
+	coins = nil // 排名還沒抓到 → 不固定
+	s3 := &Store{}
+	if p := s3.vbPool(b, at(1)); len(p.Coins) != 0 || s3.vbDay.Day != 0 {
+		t.Fatalf("no ranking yet → no snapshot: %+v", p)
+	}
+}
+
+func TestVolBrkV2NoBackfillAndRetired(t *testing.T) {
+	touch := func(hours, _ []exchange.Candle) { hours[len(hours)-2].High = 102.5 }
+	s, day := vbStore(t, "AAA", touch)
+	if time.Now().UnixMilli()-day < dcBarMs {
+		t.Skip("UTC 第一個小時內今天還沒有已收的 1h K")
+	}
+	// 幣池在觸價之後才固定 → 不補記
+	s.vbDay.From = time.Now().UnixMilli() / dcBarMs * dcBarMs
+	s.VolBrkTick()
+	if n := len(s.volBrkV2Book.trades); n != 0 {
+		t.Fatalf("touch before the pool was fixed must not be backfilled, got %d", n)
+	}
+	// 手上有昨天的單、但不在今天幣池裡 → 只平倉、不進;v1 已停用 → 不進
+	s, _ = vbStore(t, "AAA", touch)
+	s.vbDay.Coins = nil
+	s.volBrkV2Book.trades = []*PaperTrade{{ID: "y", Coin: "AAA", Dir: "long", Entry: 100, Status: "open", OpenTime: time.UnixMilli(day - 5*dcBarMs)}}
+	s.volBrkBook, s.vbEng = s.newVolBrkBook(), &hourEngine{seeded: true}
+	s.volBrkBook.universe = func() []string { return []string{"AAA"} }
+	s.VolBrkTick()
+	if tr := s.volBrkV2Book.trades; len(tr) != 1 || tr[0].Outcome != "eod" || len(s.volBrkBook.trades) != 0 {
+		t.Fatalf("v2 %d v1 %d, want none", len(s.volBrkV2Book.trades), len(s.volBrkBook.trades))
+	}
+	if !observeOnlyBooks["volbrkv2"] {
+		t.Fatal("v2 must be observe-only")
+	}
+}
+
+func TestVolBrkV2TakeProfit(t *testing.T) {
+	day := int64(200) * vbDayMs
+	mk := func() *PaperTrade {
+		return &PaperTrade{ID: "x", Coin: "AAA", Dir: "long", Entry: 100, TP: 120, Status: "open", OpenTime: time.UnixMilli(day + 3*dcBarMs)}
+	}
+	bar := func(h int64, o, hi, lo float64) exchange.Candle {
+		return exchange.Candle{Ts: day + h*dcBarMs, Open: o, High: hi, Low: lo, Close: o}
+	}
+	for _, c := range []struct {
+		name string
+		bars []exchange.Candle
+		px   float64 // 0 = 不出場
+	}{
+		{"進場那根就碰到", []exchange.Candle{bar(3, 99, 121, 98)}, 120},
+		{"進場前的高點不算", []exchange.Candle{bar(2, 99, 130, 98), bar(3, 99, 110, 98)}, 0},
+		{"之後跳空 → 開盤價", []exchange.Candle{bar(3, 99, 110, 98), bar(4, 125, 130, 90)}, 125},
+		{"隔天才碰到不算", []exchange.Candle{bar(3, 99, 110, 98), bar(24, 119, 130, 118)}, 0},
+	} {
+		tr := mk()
+		hit := vbSettle(tr, c.bars)
+		if hit != (c.px > 0) || (hit && (tr.Outcome != "tp" || tr.Cur != c.px || tr.MaxDD != 0)) {
+			t.Fatalf("%s: %+v", c.name, tr)
+		}
+	}
+	// 盤中即時價碰到 → 以止盈價出場;換日後的價格不算
+	for _, h := range []int64{5, 24} {
+		tr := mk()
+		(&Store{}).vbMark(&microBook{name: "volbrkv2", trades: []*PaperTrade{tr}}, map[string]float64{"AAA": 121}, time.UnixMilli(day+h*dcBarMs))
+		if (tr.Status == "closed") != (h == 5) || (h == 5 && tr.PnLPct != 20) {
+			t.Fatalf("mark at hour %d: %+v", h, tr)
+		}
 	}
 }

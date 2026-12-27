@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"time"
@@ -23,17 +24,124 @@ import (
 // 實作:每小時收盤後,拿今天已收的 1h K 從頭重播一次,決定今天是「還在等 / 已成交 / 不做了」——
 // 結果只由 K 線決定,停機期間觸價的開機後照樣補進場。還在等的幣在頁面上顯示成「待觸發」
 // (觸發價 = 上緣,只放記憶體、每小時重算,不寫 DB)。觀察用,observeOnlyBooks 保證不會跟實單。
+//
+// v1(volbrk)2026-12-27 停用:幣池是「當下」成交額前 200、進場又從當天第一根重播,所以先暴漲才擠進前 200 的幣
+// 會被補記成幾小時前用低價買進(11/04~12/26 這種 90 筆 +815%,其餘真的買得到的 751 筆 −469%)。
+// v2(volbrkv2)= 同樣的進場 / 換日平倉,差別:幣池在換日時固定(vbPool)、碰到 +20% 止盈。
 const (
 	vbK      = 0.5 // 上 / 下緣 = 開盤 ± 0.5 × 前一日振幅
 	vbMA     = 20  // 趨勢過濾:20 日均線
 	vbDayMs  = 86400_000
 	vbDailyN = 25
+	vbTPPct  = 20.0 // v2:止盈 %
+
+	vbPoolKey  = "volbrkv2_pool" // site_config:今天固定的幣池(重啟後接回)
+	vbPoolLate = 10 * 60_000     // 換日後這麼久之內固定的幣池,當天所有觸價都算
 )
 
 func (s *Store) newVolBrkBook() *microBook {
 	b := &microBook{name: "volbrk", tf: "1d", barSec: 86400, klimit: vbDailyN, keep: 500, wideMark: true}
 	b.universe = s.wideUniverse
 	return b
+}
+
+func (s *Store) newVolBrkV2Book() *microBook {
+	b := s.newVolBrkBook()
+	b.name = "volbrkv2"
+	b.universe = func() []string {
+		if len(s.e2Universe()) == 0 { // 剛開機、成交額排名還沒抓到:不能拿備援清單當今天的幣池
+			return nil
+		}
+		return s.wideUniverse()
+	}
+	return b
+}
+
+// vbRunner 是一本波動突破(v1 已停用,只管持倉到換日)。
+type vbRunner struct {
+	b       *microBook
+	eng     *hourEngine
+	retired bool
+}
+
+func (s *Store) vbRunners() []vbRunner {
+	var out []vbRunner
+	if s.volBrkBook != nil && s.vbEng != nil {
+		out = append(out, vbRunner{s.volBrkBook, s.vbEng, true})
+	}
+	if s.volBrkV2Book != nil && s.vbEng2 != nil {
+		out = append(out, vbRunner{s.volBrkV2Book, s.vbEng2, false})
+	}
+	return out
+}
+
+// vbDayPool 是某一天固定的幣池。From:這個時間(含)之後才碰到上緣的才算進場。
+type vbDayPool struct {
+	Day   int64    `json:"day"`
+	From  int64    `json:"from"`
+	Coins []string `json:"coins"`
+}
+
+// vbPool 回今天的幣池:換日後第一次呼叫時固定下來,當天不再加新幣,並存進 site_config(重啟後接回同一份)。
+// 換日時伺服器沒開、太晚才固定 → 只收「下一個整點之後」才碰到上緣的(之前就噴的幣是因為噴了才進前 200,不能補記)。
+func (s *Store) vbPool(b *microBook, now time.Time) vbDayPool {
+	ms := now.UnixMilli()
+	day := ms / vbDayMs * vbDayMs
+	if s.vbDay.Day != day && s.db != nil {
+		var p vbDayPool
+		if json.Unmarshal([]byte(s.db.getConfig(vbPoolKey)), &p) == nil && p.Day == day {
+			s.vbDay = p
+		}
+	}
+	if s.vbDay.Day != day {
+		coins := b.universe()
+		if len(coins) == 0 {
+			return vbDayPool{Day: day}
+		}
+		from := day
+		if ms-day > vbPoolLate {
+			from = (ms/dcBarMs + 1) * dcBarMs
+		}
+		s.vbDay = vbDayPool{Day: day, From: from, Coins: append([]string(nil), coins...)}
+		if s.db != nil {
+			if j, err := json.Marshal(s.vbDay); err == nil {
+				s.db.setConfig(vbPoolKey, string(j))
+			}
+		}
+		log.Printf("策略[%s] 今天的幣池固定 %d 個幣,%s UTC 之後觸價才算", b.name, len(coins), time.UnixMilli(from).UTC().Format("01-02 15:04"))
+	}
+	return s.vbDay
+}
+
+// vbTPHit 找進場那根(含)之後、換日之前第一根碰到止盈的 1h K。進場那根的高點一定在碰到上緣之後。
+// 成交價 = 止盈價(後面的 K 開盤就跳空在止盈之上 → 開盤價)。沒有止盈(v1)→ hit=false。
+func vbTPHit(tr *PaperTrade, bars []exchange.Candle) (px float64, i int, hit bool) {
+	open := tr.OpenTime.UnixMilli()
+	end := open/vbDayMs*vbDayMs + vbDayMs
+	for i, c := range bars {
+		if tr.TP <= 0 || c.Ts < open || c.Ts >= end || c.High < tr.TP {
+			continue
+		}
+		if c.Ts > open {
+			return max(tr.TP, c.Open), i, true
+		}
+		return tr.TP, i, true
+	}
+	return 0, 0, false
+}
+
+// vbSettle 用那天的 1h K 更新最大獲利 / 回撤,碰到止盈就平倉。回傳有沒有平倉。
+func vbSettle(tr *PaperTrade, bars []exchange.Candle) bool {
+	px, i, hit := vbTPHit(tr, bars)
+	if !hit {
+		vbMaxGain(tr, bars)
+		vbMaxDD(tr, bars)
+		return false
+	}
+	vbMaxGain(tr, bars[:i+1])
+	vbMaxDD(tr, bars[:i]) // 止盈那根的低點可能在出場之後,不算
+	closeTrade(tr, roundPx(px), "tp", time.UnixMilli(bars[i].Ts+dcBarMs).UTC())
+	return true
 }
 
 // vbPlan 是某一天的兩條線。
@@ -170,9 +278,9 @@ func fillDD(ms []exchange.Candle, upper, entry float64) float64 {
 	return r2(dd)
 }
 
-func (s *Store) volBrkCoins() []string {
-	b := s.volBrkBook
-	coins := b.universe()
+// volBrkCoins 回這一小時要處理的幣:今天的幣池 + 持倉幣(停用的那本 pool 是空的,只剩持倉)。
+func volBrkCoins(b *microBook, pool []string) []string {
+	coins := append([]string(nil), pool...)
 	seen := map[string]bool{}
 	for _, c := range coins {
 		seen[c] = true
@@ -190,14 +298,25 @@ func (s *Store) volBrkCoins() []string {
 
 // VolBrkTick 每分鐘由 main 呼叫:整點收盤後處理換日平倉、今天的觸價進場與待觸發計畫。
 func (s *Store) VolBrkTick() {
-	b := s.volBrkBook
-	if b == nil {
-		return
+	for _, r := range s.vbRunners() {
+		s.vbTick(r)
 	}
+}
+
+func (s *Store) vbTick(r vbRunner) {
+	b := r.b
 	now := time.Now().UTC()
-	coins := s.vbEng.due(now, s.volBrkCoins)
+	var pool vbDayPool
+	if !r.retired {
+		pool = s.vbPool(b, now)
+	}
+	inPool := map[string]bool{}
+	for _, c := range pool.Coins {
+		inPool[c] = true
+	}
+	coins := r.eng.due(now, func() []string { return volBrkCoins(b, pool.Coins) })
 	day := now.UnixMilli() / vbDayMs * vbDayMs
-	enabled := s.StrategyEnabled(b.strat())
+	enabled := s.StrategyEnabled(b.strat()) && !r.retired
 	opened, closedN := 0, 0
 	for _, coin := range coins {
 		hours, _, ok := s.hourBars(coin, now)
@@ -229,9 +348,9 @@ func (s *Store) VolBrkTick() {
 						dayBars = append(dayBars, c)
 					}
 				}
-				vbMaxGain(tr, dayBars)
-				vbMaxDD(tr, dayBars)
-				if d < day { // 換日了 → 用那天的收盤價平倉
+				if vbSettle(tr, dayBars) { // 先看有沒有碰到止盈(盤中即時價漏掉的)
+					exits = append(exits, tr)
+				} else if d < day { // 換日了 → 用那天的收盤價平倉
 					if px, ok := vbDayClose(daily, hours, d); ok {
 						closeTrade(tr, roundPx(px), "eod", time.UnixMilli(d+vbDayMs).UTC())
 						exits = append(exits, tr)
@@ -243,8 +362,8 @@ func (s *Store) VolBrkTick() {
 			kept = append(kept, tr)
 		}
 		b.trades = kept
-		if ready && trend && enabled {
-			id := fmt.Sprintf("volbrk|%s|%d", coin, day)
+		if ready && trend && enabled && inPool[coin] {
+			id := fmt.Sprintf("%s|%s|%d", b.name, coin, day)
 			exists := false
 			for _, tr := range b.trades {
 				if tr.ID == id {
@@ -254,12 +373,16 @@ func (s *Store) VolBrkTick() {
 			}
 			if !exists {
 				state, px, at := vbReplay(hours, plan)
+				if state == vbFilled && at < pool.From {
+					state = vbDead // 幣池固定之前就觸價 → 當時還不知道要看這個幣,不補記
+				}
 				switch state {
 				case vbFilled:
 					tr := &PaperTrade{ID: id, Coin: coin, Dir: "long", Entry: roundPx(px), Cur: roundPx(px),
-						Status: "open", OpenTime: time.UnixMilli(at).UTC()}
-					vbMaxGain(tr, hours)
-					vbMaxDD(tr, hours)
+						TP: roundPx(px * (1 + vbTPPct/100)), Status: "open", OpenTime: time.UnixMilli(at).UTC()}
+					if vbSettle(tr, hours) {
+						exits = append(exits, tr)
+					}
 					b.trades = append(b.trades, tr)
 					entries = append(entries, tr)
 					fills = append(fills, vbFill{tr, plan.Upper})
@@ -285,7 +408,7 @@ func (s *Store) VolBrkTick() {
 			}
 		}
 		if ready {
-			delete(s.vbEng.pend, coin) // 今天的日 K 還沒生成 → 留著,下一分鐘再試(換日平倉已做的不會重做)
+			delete(r.eng.pend, coin) // 今天的日 K 還沒生成 → 留著,下一分鐘再試(換日平倉已做的不會重做)
 		}
 		for _, tr := range append(append(exits, entries...), dirty...) {
 			if s.db != nil {
@@ -300,7 +423,7 @@ func (s *Store) VolBrkTick() {
 			latest = hours[n-1].Ts
 		}
 		for _, tr := range entries {
-			if !s.vbEng.boot && tr.OpenTime.UnixMilli() == latest { // 補進來的舊成交不推播
+			if !r.eng.boot && tr.Status == "open" && tr.OpenTime.UnixMilli() == latest { // 補進來的舊成交不推播
 				s.notifyOpenBook(b.name, tr)
 			}
 		}
@@ -309,19 +432,21 @@ func (s *Store) VolBrkTick() {
 		time.Sleep(25 * time.Millisecond)
 	}
 	if opened+closedN > 0 {
-		log.Printf("策略[volbrk] 進場 %d 筆、換日平倉 %d 筆", opened, closedN)
+		log.Printf("策略[%s] 進場 %d 筆、出場 %d 筆", b.name, opened, closedN)
 	}
 }
 
-// VolBrkMarkTick 每 20 秒:用即時價更新持倉的現價 / 最大獲利 / 最大回撤,和待觸發計畫的現價(不出場)。
+// VolBrkMarkTick 每 20 秒:用即時價更新持倉的現價 / 最大獲利 / 最大回撤,和待觸發計畫的現價;v2 碰到止盈就平倉。
 func (s *Store) VolBrkMarkTick() {
-	b := s.volBrkBook
-	if b == nil {
-		return
+	px := s.livePrices()
+	for _, r := range s.vbRunners() {
+		s.vbMark(r.b, s.fillOpenPx(px, r.b), time.Now().UTC())
 	}
-	px := s.fillOpenPx(s.livePrices(), b)
+}
+
+func (s *Store) vbMark(b *microBook, px map[string]float64, now time.Time) {
+	var closed []*PaperTrade
 	b.mu.Lock()
-	defer b.mu.Unlock()
 	for _, tr := range b.trades {
 		p := px[tr.Coin]
 		if p <= 0 || (tr.Status != "open" && tr.Status != "pending") {
@@ -331,11 +456,26 @@ func (s *Store) VolBrkMarkTick() {
 		if tr.Status == "open" {
 			g := pnl(tr.Dir, tr.Entry, p)
 			if r2(g) > tr.MaxGain {
-				tr.MaxGain, tr.PeakMs = r2(g), time.Now().UnixMilli()
+				tr.MaxGain, tr.PeakMs = r2(g), now.UnixMilli()
 			}
 			if g < tr.MaxDD {
 				tr.MaxDD = r2(g)
 			}
+			// 換日後、還沒用收盤價平倉的那一小段不看止盈(那已經是隔天的價格)
+			if tr.TP > 0 && p >= tr.TP && tr.OpenTime.UnixMilli()/vbDayMs == now.UnixMilli()/vbDayMs {
+				closeTrade(tr, tr.TP, "tp", now)
+				closed = append(closed, tr)
+			}
 		}
+	}
+	if len(closed) > 0 {
+		microTrim(b)
+	}
+	b.mu.Unlock()
+	for _, tr := range closed {
+		if s.db != nil {
+			s.db.upsertTrade(b.name, tr)
+		}
+		s.notifyCloseBook(b.name, tr, now, false)
 	}
 }

@@ -172,6 +172,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/api/donchianv10", s.gateTab("donchianv10", s.handleDonchianV10))    // 唐奇安v10(v8 + 大盤一起漲時不做多)
 	mux.HandleFunc("/api/donchian", s.gateTab("donchian", s.handleDonchian))             // 唐奇安長通道突破
 	mux.HandleFunc("/api/volbrk", s.gateTab("volbrk", s.handleVolBrk))                   // 波動突破
+	mux.HandleFunc("/api/volbrkv2", s.gateTab("volbrkv2", s.handleVolBrkV2))             // 波動突破v2
 	mux.HandleFunc("/api/orderblockv2", s.gateTab("orderblockv2", s.handleOrderBlockV2)) // 太陽(原訂單塊v2,SMC 訂單塊 + 斐波 0-0.236,1h/4h)
 	mux.HandleFunc("/api/strat-history", s.handleStratHistory)                           // 策略「已結束」DB 分頁(依 book 動態鑑權)
 	mux.HandleFunc("/api/scorelog-history", s.gate(M, s.handleScoreLogHistory))          // 訊號紀錄 DB 分頁
@@ -593,7 +594,7 @@ func (s *Server) handleGamble(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	book := r.URL.Query().Get("book")
 	switch {
-	case book == "main", book == "gamble", book == "emaonly", book == "donchian", book == "donchianv2", book == "donchianv3", book == "donchianv4", book == "donchianv5", book == "donchianv6", book == "donchianv7", book == "donchianv8", book == "donchianv9", book == "donchianv10", book == "volbrk", cache.IsPulsarBook(book):
+	case book == "main", book == "gamble", book == "emaonly", book == "donchian", book == "donchianv2", book == "donchianv3", book == "donchianv4", book == "donchianv5", book == "donchianv6", book == "donchianv7", book == "donchianv8", book == "donchianv9", book == "donchianv10", book == "volbrk", book == "volbrkv2", cache.IsPulsarBook(book):
 	default:
 		http.Error(w, "unknown book", http.StatusBadRequest)
 		return
@@ -860,6 +861,11 @@ func (s *Server) handleDonchianV10(w http.ResponseWriter, r *http.Request) {
 // handleVolBrk serves the 波動突破 (UTC 日內,觸上緣做多、換日平倉) tracker:今天待觸發的計畫 + 持倉 + 已結束。
 func (s *Server) handleVolBrk(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.store.VolBrkState())
+}
+
+// handleVolBrkV2 serves 波動突破v2(幣池換日固定 + 20% 止盈).
+func (s *Server) handleVolBrkV2(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, s.store.VolBrkV2State())
 }
 
 // handlePulsarV12 serves the 脈衝星v12 (v3 條件盤中成立即進) tracker.

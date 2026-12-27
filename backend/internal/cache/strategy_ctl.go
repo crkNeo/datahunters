@@ -16,7 +16,7 @@ import (
 //   3. manual exit of an open trade at market, recorded as 動能衰弱 (momdead).
 
 // allStrategies is the canonical strategy set for the admin 開關 UI.
-var allStrategies = []string{"main", "gamble", "emaonly", "conv", "bollema", "pulsarv3", "pulsarv12", "pulsarv13", "pulsarv14", "donchian", "donchianv2", "donchianv3", "donchianv4", "donchianv5", "donchianv6", "donchianv7", "donchianv8", "donchianv9", "donchianv10", "volbrk", "orderblockv2", "newsalpha"}
+var allStrategies = []string{"main", "gamble", "emaonly", "conv", "bollema", "pulsarv3", "pulsarv12", "pulsarv13", "pulsarv14", "donchian", "donchianv2", "donchianv3", "donchianv4", "donchianv5", "donchianv6", "donchianv7", "donchianv8", "donchianv9", "donchianv10", "volbrk", "volbrkv2", "orderblockv2", "newsalpha"}
 
 // StratCfg is the admin-editable per-strategy tuning, persisted as one JSON blob
 // in site_config ("strat_cfg"). Every field is seeded from stratDefaults — which
@@ -110,6 +110,7 @@ var stratDefaults = map[string]StratCfg{
 	// 唐奇安v10:v8 + 24h 上漲的幣超過 60% 就不做多。
 	"donchianv10": {Tags: []string{"趨勢", "通道突破", "大盤過濾", "保住獲利", "鎖利", "多空", "1h"}, ExitMode: "single"},
 	"volbrk":      {Tags: []string{"日內", "波動突破", "多單", "換日平倉"}, ExitMode: "single"},
+	"volbrkv2":    {Tags: []string{"日內", "波動突破", "多單", "換日平倉", "固定止盈"}, ExitMode: "single"},
 	// 消息雷達模擬單:單段止盈 / 止損(依消息分類固定 %),最多持有 1 小時。
 	"newsalpha": {Tags: []string{"消息面", "資訊落差", "多空"}, ExitMode: "single"},
 	// SplitA/B 對太陽無效(TP 位由 smcFibTPLevels 依斐波格覆蓋);TP1→保本、TP2→止損移到 TP1。
@@ -537,6 +538,10 @@ func (s *Store) ManualExit(book, id string) bool {
 		s.volBrkBook.mu.Lock()
 		done = closeIn(s.volBrkBook.trades)
 		s.volBrkBook.mu.Unlock()
+	case "volbrkv2":
+		s.volBrkV2Book.mu.Lock()
+		done = closeIn(s.volBrkV2Book.trades)
+		s.volBrkV2Book.mu.Unlock()
 	case "newsalpha":
 		s.newsBook.mu.Lock()
 		done = closeIn(s.newsBook.trades)
