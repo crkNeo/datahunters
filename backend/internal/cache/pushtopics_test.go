@@ -79,3 +79,47 @@ func TestBooksForTF(t *testing.T) {
 		t.Errorf("booksForTF(conv,1h)=%v want [conv] (single-tf ignores filter)", got)
 	}
 }
+
+// 已停用的策略不推播、推播設定也不列;清單要跟各書的 retired 旗標一致。
+func TestRetiredBooksArePushSilent(t *testing.T) {
+	s := newTabStore()
+	eng := func() *hourEngine { return &hourEngine{} }
+	s.donchianBook, s.dcEng = s.newDonchianBook(), eng()
+	s.donchianV2Book, s.dcEng2 = s.newDonchianV2Book(), eng()
+	s.donchianV3Book, s.dcEng3 = s.newDonchianV3Book(), eng()
+	s.donchianV4Book, s.dcEng4 = s.newDonchianV4Book(), eng()
+	s.donchianV5Book, s.dcEng5 = s.newDonchianV5Book(), eng()
+	s.donchianV6Book, s.dcEng6 = s.newDonchianV6Book(), eng()
+	s.donchianV7Book, s.dcEng7 = s.newDonchianV7Book(), eng()
+	s.donchianV8Book, s.dcEng8 = s.newDonchianV8Book(), eng()
+	s.donchianV9Book, s.dcEng9 = s.newDonchianV9Book(), eng()
+	s.donchianV10Book, s.dcEng10 = s.newDonchianV10Book(), eng()
+	s.volBrkBook, s.vbEng = s.newVolBrkBook(), eng()
+	s.volBrkV2Book, s.vbEng2 = s.newVolBrkV2Book(), eng()
+
+	listed := map[string]bool{}
+	for _, p := range s.PushTopicsFor("admin", "") {
+		listed[p.Key] = true
+	}
+	retired := map[string]bool{}
+	check := func(book string, r bool) {
+		if r {
+			retired[book] = true
+		}
+		if topic := stratTopic(book); topicRetired(topic) != r || listed[topic] == r {
+			t.Errorf("%s: retired=%v 但 topicRetired=%v、推播設定列出=%v", book, r, topicRetired(topic), listed[topic])
+		}
+	}
+	for _, r := range s.dcRunners() {
+		check(r.b.name, r.retired)
+	}
+	for _, r := range s.vbRunners() {
+		check(r.b.name, r.retired)
+	}
+	if len(retired) != len(retiredBooks) {
+		t.Errorf("retiredBooks %v 跟實際停用的 %v 對不上", retiredBooks, retired)
+	}
+	if topicRetired("msg:news") || topicRetired("strat:pulsarv12") {
+		t.Error("沒停用的不能被靜音")
+	}
+}

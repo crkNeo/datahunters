@@ -2,6 +2,7 @@ package cache
 
 import (
 	"encoding/json"
+	"strings"
 
 	"datahunter/internal/auth"
 )
@@ -70,6 +71,20 @@ var pushTopicDefs = []pushTopicDef{
 // 保留此機制,日後若某類型太吵想預設關,加進來即可。
 var pushDefaultOff = map[string]bool{}
 
+// retiredBooks 是已停用的策略:不再進場,手上的單照常管理到出場、照常記錄,但一律不推播,
+// 推播設定裡也不列。停用 / 恢復一本書時,要跟 dcRunners / vbRunners 的 retired 一起改(有測試對照)。
+var retiredBooks = map[string]bool{
+	"donchianv3": true, "donchianv4": true, "donchianv5": true,
+	"donchianv6": true, "donchianv7": true, "donchianv9": true,
+	"volbrk": true,
+}
+
+// topicRetired 回報這個 topic 是不是屬於已停用的策略。
+func topicRetired(topic string) bool {
+	book, ok := strings.CutPrefix(topic, "strat:")
+	return ok && retiredBooks[book]
+}
+
 var pushTopicByKey = func() map[string]pushTopicDef {
 	m := make(map[string]pushTopicDef, len(pushTopicDefs))
 	for _, t := range pushTopicDefs {
@@ -112,6 +127,9 @@ func (s *Store) PushTopicsFor(role, username string) []PushTopic {
 	prefs := s.pushPrefs(username)
 	out := make([]PushTopic, 0, len(pushTopicDefs))
 	for _, t := range pushTopicDefs {
+		if topicRetired(t.key) {
+			continue
+		}
 		if auth.AtLeast(role, s.topicMinRole(t.key)) {
 			out = append(out, PushTopic{Key: t.key, Label: t.label, Group: t.group, On: topicOn(prefs, t.key)})
 		}
@@ -122,8 +140,9 @@ func (s *Store) PushTopicsFor(role, username string) []PushTopic {
 func validTopic(key string) bool { _, ok := pushTopicByKey[key]; return ok }
 
 // PushSendTopic 發一則使用者可選的推播:只送給「active + 角色足夠 + 有效開關為開」的訂閱。
+// 已停用的策略一律不發。
 func (s *Store) PushSendTopic(topic, title, body, url string) {
-	if s.pushMgr == nil || s.db == nil {
+	if s.pushMgr == nil || s.db == nil || topicRetired(topic) {
 		return
 	}
 	subs := s.db.subsForTopic(topic, s.topicMinRole(topic))
