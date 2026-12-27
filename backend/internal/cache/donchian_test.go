@@ -454,6 +454,14 @@ func TestDonchianV3Exit(t *testing.T) {
 	}
 }
 
+// tickUnretired 跑一輪但不看「已停用」:已停用版本的進場規則還是要測得到。
+func tickUnretired(s *Store) {
+	for _, r := range s.dcRunners() {
+		r.retired = false
+		s.dcTick(r)
+	}
+}
+
 func TestDonchianV3Tick(t *testing.T) {
 	cur := time.Now().UnixMilli() / dcBarMs * dcBarMs
 	all := v3Series(cur-2399*dcBarMs, 2400, 400, 5, 102)
@@ -465,7 +473,7 @@ func TestDonchianV3Tick(t *testing.T) {
 	b := s.donchianV3Book
 	// 同方向 10 小時前剛被停損 → 不進
 	b.trades = []*PaperTrade{{ID: "old", Coin: "AAA", Dir: "long", Status: "closed", Outcome: "sl", CloseTime: tptr(time.UnixMilli(cur - 10*dcBarMs))}}
-	s.DonchianTick()
+	tickUnretired(s)
 	if len(b.trades) != 1 {
 		t.Fatalf("48h stop cooldown should block, got %d trades", len(b.trades))
 	}
@@ -474,7 +482,7 @@ func TestDonchianV3Tick(t *testing.T) {
 	}
 	b.trades = nil
 	s.dcEng3.bucket = 0
-	s.DonchianTick()
+	tickUnretired(s)
 	if len(b.trades) != 1 {
 		t.Fatalf("v3 should enter, got %d", len(b.trades))
 	}
@@ -486,7 +494,7 @@ func TestDonchianV3Tick(t *testing.T) {
 	s.dcV3Hist = map[string][]exchange.Candle{}
 	b.trades = nil
 	s.dcEng3.bucket = 0
-	s.DonchianTick()
+	tickUnretired(s)
 	if len(b.trades) != 0 || !s.dcEng3.pend["AAA"] {
 		t.Fatal("no history → retry next minute, no entry")
 	}
@@ -635,21 +643,21 @@ func TestDonchianLockCooldown(t *testing.T) {
 	cur := cs[len(cs)-1].Ts
 	// 同方向 3 小時前鎖利出場 → 不進
 	b.trades = []*PaperTrade{{ID: "a", Coin: "AAA", Dir: "long", Status: "closed", Outcome: "lock", CloseTime: tptr(time.UnixMilli(cur - 3*dcBarMs))}}
-	s.DonchianTick()
+	tickUnretired(s)
 	if len(b.trades) != 1 {
 		t.Fatalf("lock cooldown should block re-entry, got %d", len(b.trades))
 	}
 	// 一般出場(通道)不冷卻 → 進
 	b.trades = []*PaperTrade{{ID: "a", Coin: "AAA", Dir: "long", Status: "closed", Outcome: "channel", CloseTime: tptr(time.UnixMilli(cur - 3*dcBarMs))}}
 	s.dcEng6.bucket = 0
-	s.DonchianTick()
+	tickUnretired(s)
 	if len(b.trades) != 2 {
 		t.Fatalf("channel exit has no cooldown, got %d", len(b.trades))
 	}
 	// 49 小時前鎖利出場 → 冷卻過了 → 進
 	b.trades = []*PaperTrade{{ID: "a", Coin: "AAA", Dir: "long", Status: "closed", Outcome: "lock", CloseTime: tptr(time.UnixMilli(cur - 49*dcBarMs))}}
 	s.dcEng6.bucket = 0
-	s.DonchianTick()
+	tickUnretired(s)
 	if len(b.trades) != 2 {
 		t.Fatalf("after 48h cooldown re-entry is allowed, got %d", len(b.trades))
 	}
@@ -697,7 +705,7 @@ func TestDonchianV6Tick(t *testing.T) {
 	s.donchianV6Book = s.newDonchianV6Book()
 	s.dcEng6 = &hourEngine{seeded: true}
 	s.dcEng.seeded = true
-	s.DonchianTick()
+	tickUnretired(s)
 	v1, v6 := s.donchianBook.trades, s.donchianV6Book.trades
 	if len(v1) != 1 || len(v6) != 1 {
 		t.Fatalf("both should enter: v1 %d v6 %d", len(v1), len(v6))
@@ -765,7 +773,7 @@ func TestDonchianV7Tick(t *testing.T) {
 		s.donchianV6Book, s.dcEng6 = s.newDonchianV6Book(), &hourEngine{seeded: true}
 		s.donchianV7Book, s.dcEng7 = s.newDonchianV7Book(), &hourEngine{seeded: true}
 		s.dcEng.seeded = true
-		s.DonchianTick()
+		tickUnretired(s)
 		dcFetchLS = old
 		v6, v7 := s.donchianV6Book.trades, s.donchianV7Book.trades
 		if len(v6) != 1 {
@@ -805,7 +813,7 @@ func TestHourBarsShared(t *testing.T) {
 }
 
 func TestDonchianTickIsolatesPanicAndDiag(t *testing.T) {
-	// v2 出錯(壞掉的持倉資料)不能拖垮 v6;v2 的鎖要放掉;頁面診斷記下錯誤與 v6 的訊號 / 進場數
+	// v2 出錯(壞掉的持倉資料)不能拖垮 v8;v2 的鎖要放掉;頁面診斷記下錯誤與 v8 的訊號 / 進場數
 	s, _ := dcStore(t, "AAA", func(cs []exchange.Candle) {
 		for i := len(cs) - 30; i < len(cs)-1; i++ {
 			cs[i].High, cs[i].Low = 10.8, 9.2
@@ -817,7 +825,7 @@ func TestDonchianTickIsolatesPanicAndDiag(t *testing.T) {
 	s.donchianBook = nil
 	s.donchianV2Book, s.dcEng2 = s.newDonchianV2Book(), &hourEngine{seeded: true}
 	s.donchianV2Book.trades = []*PaperTrade{nil}
-	s.donchianV6Book, s.dcEng6 = s.newDonchianV6Book(), &hourEngine{seeded: true}
+	s.donchianV8Book, s.dcEng8 = s.newDonchianV8Book(), &hourEngine{seeded: true}
 	s.DonchianTick()
 	if !s.donchianV2Book.mu.TryLock() {
 		t.Fatalf("v2 lock must be released after a panic")
@@ -826,12 +834,12 @@ func TestDonchianTickIsolatesPanicAndDiag(t *testing.T) {
 	if d := s.donchianV2Book.dcDiag; d == nil || d.Err == "" {
 		t.Fatalf("v2 diag should record the error: %+v", d)
 	}
-	if len(s.donchianV6Book.trades) != 1 {
-		t.Fatalf("v6 should still enter")
+	if len(s.donchianV8Book.trades) != 1 {
+		t.Fatalf("v8 should still enter")
 	}
-	d := s.donchianV6Book.dcDiag
+	d := s.donchianV8Book.dcDiag
 	if d == nil || d.Coins != 1 || d.Done != 1 || d.Sigs != 1 || d.Entered != 1 || d.Boot || d.Disabled {
-		t.Fatalf("v6 diag: %+v", d)
+		t.Fatalf("v8 diag: %+v", d)
 	}
 }
 
@@ -884,7 +892,7 @@ func TestDonchianV8LockAtClose(t *testing.T) {
 }
 
 func TestDonchianV9WidthAndRetired(t *testing.T) {
-	// 突破前 7 天:窄盤整(9.2~10.8,寬 17%)→ v9 進;v4 / v5 已停用 → 不進
+	// 突破前 7 天:窄盤整(9.2~10.8,寬 17%)→ v9 的訊號成立;但 v3~v7、v9 都已停用 → 不進
 	s, _ := dcStore(t, "AAA", func(cs []exchange.Candle) {
 		for i := range cs[:len(cs)-1] {
 			cs[i].High, cs[i].Low = 10.8, 9.2
@@ -901,12 +909,18 @@ func TestDonchianV9WidthAndRetired(t *testing.T) {
 	s.donchianV9Book, s.dcEng9 = s.newDonchianV9Book(), &hourEngine{seeded: true}
 	s.donchianV4Book, s.dcEng4 = s.newDonchianV4Book(), &hourEngine{seeded: true}
 	s.donchianV5Book, s.dcEng5 = s.newDonchianV5Book(), &hourEngine{seeded: true}
+	s.donchianV3Book, s.dcEng3 = s.newDonchianV3Book(), &hourEngine{seeded: true}
+	s.donchianV6Book, s.dcEng6 = s.newDonchianV6Book(), &hourEngine{seeded: true}
+	s.donchianV7Book, s.dcEng7 = s.newDonchianV7Book(), &hourEngine{seeded: true}
+	s.donchianV8Book, s.dcEng8 = s.newDonchianV8Book(), &hourEngine{seeded: true}
 	s.DonchianTick()
-	if len(s.donchianV9Book.trades) != 1 {
-		t.Fatalf("v9 should enter a narrow-range breakout")
+	if _, _, _, ok := dcSignalV9(closed, nil); !ok {
+		t.Fatalf("narrow-range breakout should pass v9")
 	}
-	if len(s.donchianV4Book.trades) != 0 || len(s.donchianV5Book.trades) != 0 {
-		t.Fatalf("retired v4 / v5 must not enter")
+	for _, r := range s.dcRunners() {
+		if want := r.b.name == "donchianv8"; r.retired == want || (len(r.b.trades) == 1) != want {
+			t.Fatalf("%s: retired %v, trades %d", r.b.name, r.retired, len(r.b.trades))
+		}
 	}
 	if d := s.donchianV4Book.dcDiag; d == nil || !d.Retired {
 		t.Fatalf("v4 diag should say retired: %+v", d)
@@ -918,5 +932,81 @@ func TestDonchianV9WidthAndRetired(t *testing.T) {
 	}
 	if _, _, _, ok := dcSignalV9(wide, nil); ok {
 		t.Fatalf("wide range must not pass v9")
+	}
+}
+
+func TestDonchianLockAlreadyThrough(t *testing.T) {
+	// 進場那根最高 +31%(鎖利線算出來在 +23.25%),但下一根開盤已經跌到 +16%
+	// → 以開盤價出場,不能記成鎖利價;開盤還在線上 → 不出場,線留給盤中檢查
+	for _, dir := range []string{"long", "short"} {
+		tr := &PaperTrade{Dir: dir, Entry: 100, SL: 90, OpenTime: time.UnixMilli(0).UTC()}
+		bar, thru, above := exchange.Candle{Open: 100, High: 131, Low: 99, Close: 116}, 116.0, 125.0
+		if dir == "short" {
+			tr.SL = 110
+			bar, thru, above = exchange.Candle{Open: 100, High: 101, Low: 69, Close: 84}, 84, 75
+		}
+		cs := []exchange.Candle{bar}
+		px, out, at, _, hit := dcExitScanP(tr, cs, &exchange.Candle{Ts: dcBarMs, Open: thru}, dcExitN, dcATRK, dcV8Lock)
+		if !hit || out != "lock" || px != thru || at.UnixMilli() != dcBarMs {
+			t.Fatalf("%s already through: px %v out %q at %v hit %v", dir, px, out, at, hit)
+		}
+		if _, _, _, _, hit := dcExitScanP(tr, cs, &exchange.Candle{Ts: dcBarMs, Open: above}, dcExitN, dcATRK, dcV8Lock); hit {
+			t.Fatalf("%s: price still beyond the lock line must stay open", dir)
+		}
+	}
+}
+
+func TestDonchianV10Market(t *testing.T) {
+	// v10 = v8 + 24h 上漲的幣超過 60% 就不做多;做空不受影響;資料不夠也不做多
+	for _, tc := range []struct {
+		dir       string
+		up, total int
+		enter     bool
+	}{{"long", 61, 100, false}, {"long", 60, 100, true}, {"short", 100, 100, true}, {"long", 0, 99, false}} {
+		s, cs := dcStore(t, "AAA", func(cs []exchange.Candle) {
+			sig, px := &cs[len(cs)-2], 10.3
+			sig.High = 10.35
+			if tc.dir == "short" {
+				px, sig.High, sig.Low = 9.7, 10, 9.65
+			}
+			sig.Close, cs[len(cs)-1].Open = px, px
+		})
+		s.donchianBook = nil
+		s.donchianV8Book, s.dcEng8 = s.newDonchianV8Book(), &hourEngine{seeded: true}
+		s.donchianV10Book, s.dcEng10 = s.newDonchianV10Book(), &hourEngine{seeded: true}
+		// 大盤:其他幣直接放進這一小時共用的 K;AAA 自己也算一個(做多突破 = 上漲)
+		self := 0
+		if tc.dir == "long" {
+			self = 1
+		}
+		coins := []string{"AAA"}
+		s.dcHourBkt, s.dcHourBars = cs[len(cs)-1].Ts, map[string][]exchange.Candle{}
+		for i := 1; i < tc.total; i++ {
+			c := fmt.Sprintf("M%d", i)
+			bars := flatBars(cs[0].Ts, dcKlines)
+			if i <= tc.up-self {
+				bars[dcKlines-2].Close += 0.05
+			} else {
+				bars[dcKlines-2].Close -= 0.05
+			}
+			coins, s.dcHourBars[c] = append(coins, c), bars
+		}
+		s.donchianV10Book.universe = func() []string { return coins }
+		s.DonchianTick()
+		var n int
+		for _, tr := range s.donchianV10Book.trades {
+			if tr.Coin == "AAA" && tr.Dir == tc.dir {
+				n++
+			}
+		}
+		if len(s.donchianV8Book.trades) != 1 || (n == 1) != tc.enter {
+			t.Fatalf("%+v: v8 %d, v10 AAA %d", tc, len(s.donchianV8Book.trades), n)
+		}
+		if d := s.donchianV10Book.dcDiag; (d.Market == 1) == tc.enter {
+			t.Fatalf("%+v: diag %+v", tc, d)
+		}
+	}
+	if !observeOnlyBooks["donchianv10"] {
+		t.Fatal("v10 must be observe-only")
 	}
 }

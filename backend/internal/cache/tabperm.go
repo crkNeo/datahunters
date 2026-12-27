@@ -63,24 +63,25 @@ var tabMeta = []struct {
 	{"bollema", "海王星", "admin", false},
 	{"srmtf", "反轉訊號", "admin", false},
 	{"surge", "爆量脈搏", "admin", false},
-	{"pulsarv3", "脈衝星v3", "admin", false},   // 2026-12-04:原 VIP「脈衝星」撤回管理員區,更名為「脈衝星v3」
-	{"pulsarv13", "脈衝星v13", "admin", false}, // v3 訊號只做跌深強勢反彈,0.75R 全出
-	{"pulsarv14", "脈衝星v14", "admin", false}, // v3 訊號 + BTC 24h 跌 + RSI 沒過熱,1.5R 全出
-	{"donchian", "唐奇安", "admin", false},     // 長通道突破(1h,多空)
-	{"donchianv2", "唐奇安v2", "admin", false}, // 唐奇安 + 吊燈停利 3×ATR
-	{"donchianv3", "唐奇安v3", "admin", false}, // 前 30、336 根 + 通道寬度;24 根通道 + 吊燈 4×ATR
-	{"donchianv4", "唐奇安v4", "admin", false}, // v2 + 進場濾網 + 漸進鎖利
-	{"donchianv5", "唐奇安v5", "admin", false}, // v2 + 進場二選一 + 漸進鎖利
-	{"donchianv6", "唐奇安v6", "admin", false}, // v2 + 停損上限 10% + v6 鎖利
-	{"donchianv7", "唐奇安v7", "admin", false}, // v6 + 散戶擠同邊不進
-	{"donchianv8", "唐奇安v8", "admin", false}, // v6 + 提早保護
-	{"donchianv9", "唐奇安v9", "admin", false}, // v8 + 盤整夠窄才進
-	{"volbrk", "波動突破", "admin", false},      // 日內波動率突破(只做多,換日平倉)
-	{"newsalpha", "消息雷達", "admin", false},   // 消息面 / 資訊落差:事件流 + 價格反應統計 + 模擬單
-	{"patterns", "型態掃描", "admin", false},    // 成交額前 200 幣的 1H 經典型態相似度
-	{"orderblockv2", "太陽", "admin", false},  // 原訂單塊v2(SMC 訂單塊 + 斐波深回撤)
-	{"polyscout", "聰明錢共識", "admin", false},  // Polymarket CRYPTO 一致性篩選(管理員)
-	{"walls", "掛單牆", "admin", false},        // 成交額前 200 幣的訂單簿大掛單(幣安 WS + OKX 補 BTC/ETH)
+	{"pulsarv3", "脈衝星v3", "admin", false},     // 2026-12-04:原 VIP「脈衝星」撤回管理員區,更名為「脈衝星v3」
+	{"pulsarv13", "脈衝星v13", "admin", false},   // v3 訊號只做跌深強勢反彈,0.75R 全出
+	{"pulsarv14", "脈衝星v14", "admin", false},   // v3 訊號 + BTC 24h 跌 + RSI 沒過熱,1.5R 全出
+	{"donchian", "唐奇安", "admin", false},       // 長通道突破(1h,多空)
+	{"donchianv2", "唐奇安v2", "admin", false},   // 唐奇安 + 吊燈停利 3×ATR
+	{"donchianv3", "唐奇安v3", "admin", false},   // 前 30、336 根 + 通道寬度;24 根通道 + 吊燈 4×ATR
+	{"donchianv4", "唐奇安v4", "admin", false},   // v2 + 進場濾網 + 漸進鎖利
+	{"donchianv5", "唐奇安v5", "admin", false},   // v2 + 進場二選一 + 漸進鎖利
+	{"donchianv6", "唐奇安v6", "admin", false},   // v2 + 停損上限 10% + v6 鎖利
+	{"donchianv7", "唐奇安v7", "admin", false},   // v6 + 散戶擠同邊不進
+	{"donchianv8", "唐奇安v8", "admin", false},   // v6 + 提早保護
+	{"donchianv9", "唐奇安v9", "admin", false},   // v8 + 盤整夠窄才進
+	{"donchianv10", "唐奇安v10", "admin", false}, // v8 + 大盤一起漲時不做多
+	{"volbrk", "波動突破", "admin", false},        // 日內波動率突破(只做多,換日平倉)
+	{"newsalpha", "消息雷達", "admin", false},     // 消息面 / 資訊落差:事件流 + 價格反應統計 + 模擬單
+	{"patterns", "型態掃描", "admin", false},      // 成交額前 200 幣的 1H 經典型態相似度
+	{"orderblockv2", "太陽", "admin", false},    // 原訂單塊v2(SMC 訂單塊 + 斐波深回撤)
+	{"polyscout", "聰明錢共識", "admin", false},    // Polymarket CRYPTO 一致性篩選(管理員)
+	{"walls", "掛單牆", "admin", false},          // 成交額前 200 幣的訂單簿大掛單(幣安 WS + OKX 補 BTC/ETH)
 	// 管理功能:永遠鎖在 admin,不開放調整
 	{"admin", "管理後台", "admin", true},
 	{"referral", "推廣管理", "admin", true},
@@ -96,7 +97,7 @@ var tabDefaultKind = map[string]string{
 	"paper": "signal", "gamble": "signal", "emaonly": "signal", "conv": "signal",
 	"bollema": "signal",
 	"srmtf":   "signal",
-	"surge":   "signal", "pulsarv3": "signal", "pulsarv12": "signal", "pulsarv13": "signal", "pulsarv14": "signal", "donchian": "signal", "donchianv2": "signal", "donchianv3": "signal", "donchianv4": "signal", "donchianv5": "signal", "donchianv6": "signal", "donchianv7": "signal", "donchianv8": "signal", "donchianv9": "signal", "volbrk": "signal",
+	"surge":   "signal", "pulsarv3": "signal", "pulsarv12": "signal", "pulsarv13": "signal", "pulsarv14": "signal", "donchian": "signal", "donchianv2": "signal", "donchianv3": "signal", "donchianv4": "signal", "donchianv5": "signal", "donchianv6": "signal", "donchianv7": "signal", "donchianv8": "signal", "donchianv9": "signal", "donchianv10": "signal", "volbrk": "signal",
 	"newsalpha":    "signal",
 	"orderblockv2": "signal",
 }
@@ -282,7 +283,7 @@ var tabOfRoute = map[string]string{
 	"/api/conv": "conv", "/api/sr": "sr", "/api/ema200": "ema200", "/api/ema200-history": "ema200", "/api/whales": "whales",
 	"/api/admin/bollema": "bollema",
 	"/api/srmtf":         "srmtf",
-	"/api/admin/surge":   "surge", "/api/pulsarv3": "pulsarv3", "/api/pulsarv12": "pulsarv12", "/api/pulsarv13": "pulsarv13", "/api/pulsarv14": "pulsarv14", "/api/patterns": "patterns", "/api/donchian": "donchian", "/api/donchianv2": "donchianv2", "/api/donchianv3": "donchianv3", "/api/donchianv4": "donchianv4", "/api/donchianv5": "donchianv5", "/api/donchianv6": "donchianv6", "/api/donchianv7": "donchianv7", "/api/donchianv8": "donchianv8", "/api/donchianv9": "donchianv9", "/api/volbrk": "volbrk",
+	"/api/admin/surge":   "surge", "/api/pulsarv3": "pulsarv3", "/api/pulsarv12": "pulsarv12", "/api/pulsarv13": "pulsarv13", "/api/pulsarv14": "pulsarv14", "/api/patterns": "patterns", "/api/donchian": "donchian", "/api/donchianv2": "donchianv2", "/api/donchianv3": "donchianv3", "/api/donchianv4": "donchianv4", "/api/donchianv5": "donchianv5", "/api/donchianv6": "donchianv6", "/api/donchianv7": "donchianv7", "/api/donchianv8": "donchianv8", "/api/donchianv9": "donchianv9", "/api/donchianv10": "donchianv10", "/api/volbrk": "volbrk",
 	"/api/newsalpha": "newsalpha", "/api/newsalpha-events": "newsalpha", "/api/newsalpha-stats": "newsalpha", "/api/newsalpha-book": "newsalpha",
 	"/api/orderblockv2": "orderblockv2",
 	"/api/walls":        "walls", "/api/walls/history": "walls", "/api/walls/coins": "walls", "/api/walls/cards": "walls",

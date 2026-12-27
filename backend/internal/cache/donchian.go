@@ -137,6 +137,15 @@ var dcV8Lock = &dcLockSched{
 
 const dcV9MaxWidthPct = 25.0 // v9:突破前 7 天通道寬度(最高 / 最低 − 1)上限 %
 
+// 唐奇安v10 = v8 + 做多大盤過濾:成交額前 200 幣裡,24 小時上漲的超過 60% 就不做多(做空不受影響)——
+// 大家一起漲時的做多突破多半是被大盤帶上去的,突破後沒有自己的買盤。
+// 回測(v2 / v8 實際進場 11/09~12/27,1h K 重播 v8 出場、扣 0.1%),被擋掉的多單 11/09~12/04 95 筆 −121%、
+// 12/06~12/27 177 筆 −139%;留下的 +112% / +44%;門檻 50%~70% 方向都一樣。規則是看過這段資料才找到的,要看上線後。
+const (
+	dcV10MaxUpPct = 60.0 // v10:24h 上漲的幣超過這個比例 % 就不做多
+	dcV10MinCoins = 100  // v10:這小時的 1h K 至少要有這麼多幣才算得準;不夠就不做多
+)
+
 const (
 	dcEntryN = 168 // 進場通道:前 168 根(7 天)
 	dcExitN  = 12  // 出場通道:前 12 根(12 小時)
@@ -173,6 +182,12 @@ func (s *Store) newDonchianV8Book() *microBook {
 func (s *Store) newDonchianV9Book() *microBook {
 	b := s.newDonchianBook()
 	b.name = "donchianv9"
+	return b
+}
+
+func (s *Store) newDonchianV10Book() *microBook {
+	b := s.newDonchianBook()
+	b.name = "donchianv10"
 	return b
 }
 
@@ -225,7 +240,8 @@ type dcRunner struct {
 	retail  bool         // v7:進場前 24h 散戶多空比往同方向擠就不進
 	atClose bool         // v8 / v9:鎖利 / 保護線只在每小時收盤後更新(盤中只檢查碰到沒有)
 	v9      bool         // v9 進場濾網:突破前 7 天通道寬度 ≤ 25%
-	retired bool         // 已停用(v4 / v5,2026-12-04):不再進場,持倉照常管理到出場
+	upMax   float64      // v10:24h 上漲的幣超過這個 % 就不做多(0 = 不看)
+	retired bool         // 已停用(v4 / v5 2026-12-04;v3 / v6 / v7 / v9 2026-12-27):不再進場,持倉照常管理到出場
 }
 
 func (s *Store) dcRunners() []dcRunner {
@@ -237,7 +253,7 @@ func (s *Store) dcRunners() []dcRunner {
 		out = append(out, dcRunner{b: s.donchianV2Book, eng: s.dcEng2, exitN: dcExitN, chandK: dcATRK})
 	}
 	if s.donchianV3Book != nil && s.dcEng3 != nil {
-		out = append(out, dcRunner{b: s.donchianV3Book, eng: s.dcEng3, exitN: dcV3ExitN, chandK: dcV3ChandK, v3: true})
+		out = append(out, dcRunner{b: s.donchianV3Book, eng: s.dcEng3, exitN: dcV3ExitN, chandK: dcV3ChandK, v3: true, retired: true})
 	}
 	if s.donchianV4Book != nil && s.dcEng4 != nil {
 		out = append(out, dcRunner{b: s.donchianV4Book, eng: s.dcEng4, exitN: dcExitN, chandK: dcATRK, v4: true, lock: dcV4Lock, retired: true})
@@ -246,16 +262,19 @@ func (s *Store) dcRunners() []dcRunner {
 		out = append(out, dcRunner{b: s.donchianV5Book, eng: s.dcEng5, exitN: dcExitN, chandK: dcATRK, v5: true, lock: dcV4Lock, retired: true})
 	}
 	if s.donchianV6Book != nil && s.dcEng6 != nil {
-		out = append(out, dcRunner{b: s.donchianV6Book, eng: s.dcEng6, exitN: dcExitN, chandK: dcATRK, lock: dcV6Lock, slCap: dcV6MaxSLPct})
+		out = append(out, dcRunner{b: s.donchianV6Book, eng: s.dcEng6, exitN: dcExitN, chandK: dcATRK, lock: dcV6Lock, slCap: dcV6MaxSLPct, retired: true})
 	}
 	if s.donchianV7Book != nil && s.dcEng7 != nil {
-		out = append(out, dcRunner{b: s.donchianV7Book, eng: s.dcEng7, exitN: dcExitN, chandK: dcATRK, lock: dcV6Lock, slCap: dcV6MaxSLPct, retail: true})
+		out = append(out, dcRunner{b: s.donchianV7Book, eng: s.dcEng7, exitN: dcExitN, chandK: dcATRK, lock: dcV6Lock, slCap: dcV6MaxSLPct, retail: true, retired: true})
 	}
 	if s.donchianV8Book != nil && s.dcEng8 != nil {
 		out = append(out, dcRunner{b: s.donchianV8Book, eng: s.dcEng8, exitN: dcExitN, chandK: dcATRK, lock: dcV8Lock, slCap: dcV6MaxSLPct, atClose: true})
 	}
 	if s.donchianV9Book != nil && s.dcEng9 != nil {
-		out = append(out, dcRunner{b: s.donchianV9Book, eng: s.dcEng9, exitN: dcExitN, chandK: dcATRK, lock: dcV8Lock, slCap: dcV6MaxSLPct, atClose: true, v9: true})
+		out = append(out, dcRunner{b: s.donchianV9Book, eng: s.dcEng9, exitN: dcExitN, chandK: dcATRK, lock: dcV8Lock, slCap: dcV6MaxSLPct, atClose: true, v9: true, retired: true})
+	}
+	if s.donchianV10Book != nil && s.dcEng10 != nil {
+		out = append(out, dcRunner{b: s.donchianV10Book, eng: s.dcEng10, exitN: dcExitN, chandK: dcATRK, lock: dcV8Lock, slCap: dcV6MaxSLPct, atClose: true, upMax: dcV10MaxUpPct})
 	}
 	return out
 }
@@ -342,6 +361,31 @@ func (s *Store) hourBars(coin string, now time.Time) (closed []exchange.Candle, 
 	}
 	last := cs[len(cs)-1]
 	return cs[:len(cs)-1], &last, true
+}
+
+// dcUpPct:寬幣池(成交額前 200)裡,最新一根已收 1h 收盤高於 24 小時前收盤的比例 %。
+// 用這一小時共用的 1h K(排在前面的 v1 / v2 / v8 已經抓好),不另外發請求。幣數不夠 → ok=false。
+func (s *Store) dcUpPct(coins []string, now time.Time) (pct float64, ok bool) {
+	s.dcHourMu.Lock()
+	defer s.dcHourMu.Unlock()
+	if s.dcHourBkt != now.UnixMilli()/dcBarMs*dcBarMs {
+		return 0, false
+	}
+	up, n := 0, 0
+	for _, c := range coins {
+		cs := s.dcHourBars[c] // 最後一根是還在走的
+		if len(cs) < 26 {
+			continue
+		}
+		n++
+		if cs[len(cs)-2].Close > cs[len(cs)-26].Close {
+			up++
+		}
+	}
+	if n < dcV10MinCoins {
+		return 0, false
+	}
+	return float64(up) / float64(n) * 100, true
 }
 
 func donchianCoins(b *microBook) []string {
@@ -581,6 +625,16 @@ func (s *Store) dcTick(r dcRunner) {
 				}
 			}
 		}
+		// v10:做多突破時看大盤(在鎖外面算)
+		upSkip := false
+		if r.upMax > 0 && enabled && !r.eng.boot {
+			if dir, _, _, ok := dcSignal(closed, forming); ok && dir == "long" {
+				up, upOK := s.dcUpPct(b.universe(), now)
+				if upSkip = !upOK || up > r.upMax; upSkip {
+					log.Printf("策略[%s] %s 做多突破,24h 上漲的幣 %.0f%%(上限 %.0f%%,資料足夠=%v),不進", b.name, coin, up, r.upMax, upOK)
+				}
+			}
+		}
 		var exits, entries, dirty []*PaperTrade
 		func() {
 			b.mu.Lock()
@@ -646,6 +700,9 @@ func (s *Store) dcTick(r dcRunner) {
 			case retailSkip:
 				st.Retail++
 				return
+			case upSkip:
+				st.Market++
+				return
 			}
 			if r.slCap > 0 && math.Abs(entry-sl)/entry*100 > r.slCap { // v6:停損最多離進場 slCap %
 				if dir == "long" {
@@ -703,6 +760,7 @@ type DCDiag struct {
 	Held     int    `json:"held"`     // 有訊號但這本已持有該幣
 	Cool     int    `json:"cool"`     // 有訊號但在冷卻中
 	Retail   int    `json:"retail"`   // 有訊號但散戶擠同邊(v7)
+	Market   int    `json:"market"`   // 有做多訊號但大盤一起漲(v10)
 	Boot     bool   `json:"boot"`     // 開機第一小時(只管持倉、不進場)
 	Disabled bool   `json:"disabled"` // 進場開關關閉
 	Retired  bool   `json:"retired"`  // 這個版本已停用(不再進場,持倉照常管理)
@@ -959,6 +1017,7 @@ func dcLockLevelS(tr *PaperTrade, mfePct float64, sc *dcLockSched) float64 {
 
 // dcExitScanP:出場通道用前 exitN 根;chandK > 0 時加吊燈停利(進場後最高 / 最低收盤 ∓ chandK × 那根的 ATR(24))。
 // lock != nil 時(唐奇安v4 / v5 / v6)加漸進鎖利:每根收盤後依進場後最有利的盤中價更新鎖利停損,下一根盤中觸價就出(跳空用開盤價)。
+// 收盤後新的鎖利線如果已經被還在走那根的開盤價越過,就以那個開盤價出場 —— 不能留給盤中檢查用鎖利價記帳(那個價已經成交不到)。
 func dcExitScanP(tr *PaperTrade, closed []exchange.Candle, forming *exchange.Candle, exitN int, chandK float64, lock *dcLockSched) (px float64, outcome string, at time.Time, upto int, hit bool) {
 	from := tr.OpenTime.UnixMilli()
 	long := tr.Dir == "long"
@@ -1021,6 +1080,10 @@ func dcExitScanP(tr *PaperTrade, closed []exchange.Candle, forming *exchange.Can
 				return nextOpen(i, c), "chandelier", end, i + 1, true
 			}
 		}
+	}
+	if n := len(closed); lockStop > 0 && forming != nil && forming.Open > 0 && forming.Ts == closed[n-1].Ts+dcBarMs &&
+		((long && forming.Open <= lockStop) || (!long && forming.Open >= lockStop)) {
+		return forming.Open, "lock", time.UnixMilli(forming.Ts).UTC(), n, true
 	}
 	return 0, "", time.Time{}, len(closed), false
 }

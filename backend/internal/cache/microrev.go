@@ -1370,6 +1370,10 @@ func (s *Store) ClearStrategy(book string, closedOnly bool) bool {
 		s.donchianV9Book.mu.Lock()
 		s.donchianV9Book.trades = keepIf(s.donchianV9Book.trades, closedOnly)
 		s.donchianV9Book.mu.Unlock()
+	case "donchianv10":
+		s.donchianV10Book.mu.Lock()
+		s.donchianV10Book.trades = keepIf(s.donchianV10Book.trades, closedOnly)
+		s.donchianV10Book.mu.Unlock()
 	case "volbrk":
 		s.volBrkBook.mu.Lock()
 		s.volBrkBook.trades = keepIf(s.volBrkBook.trades, closedOnly)
@@ -1441,19 +1445,20 @@ func (s *Store) retrofitMultiTP() {
 	}
 }
 
-func (s *Store) BollEMAState() PaperState    { return s.microState(s.bollEMABook) }
-func (s *Store) PulsarV3State() PaperState   { return s.microState(s.pulsarV3Book) }
-func (s *Store) PulsarV12State() PaperState  { return s.microState(s.pulsarV12Book) }
-func (s *Store) PulsarV13State() PaperState  { return s.microState(s.pulsarV13Book) }
-func (s *Store) PulsarV14State() PaperState  { return s.microState(s.pulsarV14Book) }
-func (s *Store) DonchianState() PaperState   { return s.microState(s.donchianBook) }
-func (s *Store) DonchianV2State() PaperState { return s.microState(s.donchianV2Book) }
-func (s *Store) DonchianV3State() PaperState { return s.microState(s.donchianV3Book) }
-func (s *Store) DonchianV4State() PaperState { return s.microState(s.donchianV4Book) }
-func (s *Store) DonchianV5State() PaperState { return s.microState(s.donchianV5Book) }
-func (s *Store) DonchianV6State() PaperState { return s.microState(s.donchianV6Book) }
-func (s *Store) DonchianV7State() PaperState { return s.microState(s.donchianV7Book) }
-func (s *Store) DonchianV8State() PaperState { return s.microState(s.donchianV8Book) }
-func (s *Store) DonchianV9State() PaperState { return s.microState(s.donchianV9Book) }
-func (s *Store) VolBrkState() PaperState     { return s.microState(s.volBrkBook) }
-func (s *Store) SMCV2State() PaperState      { return s.microState(s.smcV2Books...) }
+func (s *Store) BollEMAState() PaperState     { return s.microState(s.bollEMABook) }
+func (s *Store) PulsarV3State() PaperState    { return s.microState(s.pulsarV3Book) }
+func (s *Store) PulsarV12State() PaperState   { return s.microState(s.pulsarV12Book) }
+func (s *Store) PulsarV13State() PaperState   { return s.microState(s.pulsarV13Book) }
+func (s *Store) PulsarV14State() PaperState   { return s.microState(s.pulsarV14Book) }
+func (s *Store) DonchianState() PaperState    { return s.microState(s.donchianBook) }
+func (s *Store) DonchianV2State() PaperState  { return s.microState(s.donchianV2Book) }
+func (s *Store) DonchianV3State() PaperState  { return s.microState(s.donchianV3Book) }
+func (s *Store) DonchianV4State() PaperState  { return s.microState(s.donchianV4Book) }
+func (s *Store) DonchianV5State() PaperState  { return s.microState(s.donchianV5Book) }
+func (s *Store) DonchianV6State() PaperState  { return s.microState(s.donchianV6Book) }
+func (s *Store) DonchianV7State() PaperState  { return s.microState(s.donchianV7Book) }
+func (s *Store) DonchianV8State() PaperState  { return s.microState(s.donchianV8Book) }
+func (s *Store) DonchianV9State() PaperState  { return s.microState(s.donchianV9Book) }
+func (s *Store) DonchianV10State() PaperState { return s.microState(s.donchianV10Book) }
+func (s *Store) VolBrkState() PaperState      { return s.microState(s.volBrkBook) }
+func (s *Store) SMCV2State() PaperState       { return s.microState(s.smcV2Books...) }

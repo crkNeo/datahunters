@@ -809,6 +809,7 @@ const dcDiag = computed(() => {
   if (d.held) parts.push(`已持有 ${d.held}`)
   if (d.cool) parts.push(`冷卻中 ${d.cool}`)
   if (d.retail) parts.push(`散戶擠同邊 ${d.retail}`)
+  if (d.market) parts.push(`大盤一起漲不做多 ${d.market}`)
   parts.push(`更新 ${hm(d.at)}`)
   return { text: [parts.join(' · '), ...warns].join(' ｜ '), warn: warns.some((w) => w.startsWith('⚠️')) }
 })
@@ -826,6 +827,15 @@ async function loadDonchianV9() {
   try {
     const res = await authFetch('/api/donchianv9')
     if (res.ok) donchianv9.value = await res.json()
+  } catch (e) {
+    /* secondary */
+  }
+}
+const donchianv10 = ref(null)
+async function loadDonchianV10() {
+  try {
+    const res = await authFetch('/api/donchianv10')
+    if (res.ok) donchianv10.value = await res.json()
   } catch (e) {
     /* secondary */
   }
@@ -933,8 +943,8 @@ const microMeta = {
     help: '<b>一句話：跟唐奇安一樣進場，多一條「吊燈停利」：從進場後最高的收盤價回落 3 個 ATR 就出場（空單反過來），讓大浮盈不會再吐成虧損，大波段照樣抱得住。</b><br><b>【進場】</b>跟唐奇安完全一樣：1 小時 K 收盤高於前 168 根（7 天）最高價 → 下一根開盤做多；低於前 168 根最低價 → 做空。同一個幣同時只有一個方向，不加碼。<br><b>【出場：三條，先碰到哪條用哪條】</b>① <b>初始停損</b>（固定不動）：進場價 ∓ 3 × ATR(24)，盤中碰到就出場，跳空越過用開盤價。② <b>通道出場</b>：多單收盤跌破前 12 根最低價（空單收盤突破前 12 根最高價）→ 下一根開盤平倉。③ <b>吊燈停利（v2 新增）</b>：每根 1 小時 K 收盤時，多單收盤價低於「進場後最高收盤價 − 3 × ATR(24)」→ 下一根開盤出場；空單收盤價高於「進場後最低收盤價 + 3 × ATR(24)」→ 下一根開盤出場。只看收盤價、不看盤中高低點；ATR 每根重算，用最新的值。同一根同時觸發 ② 和 ③ 記成通道出場。<br><b>【止損% / 止盈% 欄】</b>止損% = 初始停損離進場價幾 %。止盈% = 通道出場和吊燈停利裡比較緊的那條線，在那裡出場相對進場價是幾 %：正的（綠底）= 已經鎖住的獲利，負的 = 還沒鎖到獲利。滑鼠移上去可以看兩條線各在哪。每個整點收盤後更新。<br><b>【其他欄位】</b>ATR(24)、最大獲利 / 回撤、高點時間、回吐跟唐奇安一樣，R = 進場到初始停損的距離。<br><b>【跟唐奇安比】</b>兩本同時跑、進場完全一樣，差別只在出場；同一個幣兩邊的結果可以直接對照，看吊燈停利是不是真的少吐回獲利、又沒有太早把大波段砍掉。v2 從上線後才開始記，不會補上線前的單。<br><b>【幣池】</b>成交額前 200 的加密幣（排除代幣化股票），時間以 UTC 為準。<br><br>⚠️ 觀察用，只記錄、不會自動下真單（實盤設定成「全部跟單」也不會帶到）。非投資建議。',
   },
   donchianv3: {
-    title: '唐奇安v3 · 成交額前 30 · 336 突破 + 窄通道 · 24 通道 + 吊燈 4×ATR · 1h', load: loadDonchianV3, get: () => donchianv3.value,
-    help: '<b>一句話：只做成交額前 30 的幣，等通道比平常窄（盤整夠久）之後的 14 天突破才進場；出場用 24 根通道和 4 倍 ATR 的吊燈停利，比 v2 抱得更久。</b><br><b>【幣池】</b>24 小時成交額前 30 的加密幣（排除穩定幣、代幣化股票），每小時依當下排名。<br><b>【進場：三個條件都要】</b>① 1 小時 K 收盤突破前 336 根（14 天）的最高價做多，跌破最低價做空。② 突破前的通道寬度（336 根最高 − 最低，除以收盤價）要<b>低於過去 2000 根（約 83 天）通道寬度的中位數</b>，也就是盤整得比平常窄。③ 同一個幣、同一個方向，過去 48 小時內沒有被初始停損打掉過（被吊燈停利或通道出場不算）。三個都成立 → 下一根開盤進場。<br><b>【出場：三條，先碰到哪條用哪條】</b>① <b>初始停損</b>：進場價 ∓ 3 × ATR(24)，固定不動，盤中碰到就出場。② <b>通道出場</b>：多單收盤跌破前 24 根最低價（空單突破前 24 根最高價）→ 下一根開盤平倉。③ <b>吊燈停利</b>：多單收盤價低於「進場後最高收盤價 − 4 × ATR(24)」→ 下一根開盤出場；空單反過來。只看收盤，ATR 每根重算。<br><b>【止損% / 止盈% 欄】</b>跟 v2 一樣：止損% = 初始停損離進場價幾 %；止盈% = 通道出場和吊燈停利裡比較緊的那條，在那裡出場相對進場價幾 %，正的（綠底）= 已經鎖住的獲利。滑鼠移上去看兩條線。<br><b>【跟 v2 的差別】</b>幣池只看前 30、突破通道 336 根（v2 是 168）、多了「窄通道」和「48 小時停損冷卻」兩個濾網；出場通道 24 根（v2 是 12）、吊燈 4 倍 ATR（v2 是 3 倍）。進場條件比較嚴，單會比 v2 少很多。<br><b>【資料】</b>要用到約 2340 根 1 小時 K，每個幣開機時抓一次長歷史（每分鐘最多 8 個幣，前 30 大約 4 分鐘抓完），之後每小時接上新的一根。從上線後才開始記，不補上線前的單。<br><br>⚠️ 觀察用，只記錄、不會自動下真單（實盤設定成「全部跟單」也不會帶到）。非投資建議。',
+    title: '唐奇安v3（已停用）· 成交額前 30 · 336 突破 + 窄通道 · 24 通道 + 吊燈 4×ATR · 1h', load: loadDonchianV3, get: () => donchianv3.value,
+    help: '<b>⛔ 2026-12-27 起停止進場</b>（收斂版本：之後只留 v1 / v2 當對照、v8 當基礎、v10 試新規則）。手上的單照原本規則管理到出場，紀錄保留。<br><br><b>一句話：只做成交額前 30 的幣，等通道比平常窄（盤整夠久）之後的 14 天突破才進場；出場用 24 根通道和 4 倍 ATR 的吊燈停利，比 v2 抱得更久。</b><br><b>【幣池】</b>24 小時成交額前 30 的加密幣（排除穩定幣、代幣化股票），每小時依當下排名。<br><b>【進場：三個條件都要】</b>① 1 小時 K 收盤突破前 336 根（14 天）的最高價做多，跌破最低價做空。② 突破前的通道寬度（336 根最高 − 最低，除以收盤價）要<b>低於過去 2000 根（約 83 天）通道寬度的中位數</b>，也就是盤整得比平常窄。③ 同一個幣、同一個方向，過去 48 小時內沒有被初始停損打掉過（被吊燈停利或通道出場不算）。三個都成立 → 下一根開盤進場。<br><b>【出場：三條，先碰到哪條用哪條】</b>① <b>初始停損</b>：進場價 ∓ 3 × ATR(24)，固定不動，盤中碰到就出場。② <b>通道出場</b>：多單收盤跌破前 24 根最低價（空單突破前 24 根最高價）→ 下一根開盤平倉。③ <b>吊燈停利</b>：多單收盤價低於「進場後最高收盤價 − 4 × ATR(24)」→ 下一根開盤出場；空單反過來。只看收盤，ATR 每根重算。<br><b>【止損% / 止盈% 欄】</b>跟 v2 一樣：止損% = 初始停損離進場價幾 %；止盈% = 通道出場和吊燈停利裡比較緊的那條，在那裡出場相對進場價幾 %，正的（綠底）= 已經鎖住的獲利。滑鼠移上去看兩條線。<br><b>【跟 v2 的差別】</b>幣池只看前 30、突破通道 336 根（v2 是 168）、多了「窄通道」和「48 小時停損冷卻」兩個濾網；出場通道 24 根（v2 是 12）、吊燈 4 倍 ATR（v2 是 3 倍）。進場條件比較嚴，單會比 v2 少很多。<br><b>【資料】</b>要用到約 2340 根 1 小時 K，每個幣開機時抓一次長歷史（每分鐘最多 8 個幣，前 30 大約 4 分鐘抓完），之後每小時接上新的一根。從上線後才開始記，不補上線前的單。<br><br>⚠️ 觀察用，只記錄、不會自動下真單（實盤設定成「全部跟單」也不會帶到）。非投資建議。',
   },
   donchianv4: {
     title: '唐奇安v4（已停用）· v2 + 安靜突破才進 + 漸進鎖利 · 1h', load: loadDonchianV4, get: () => donchianv4.value,
@@ -945,19 +955,23 @@ const microMeta = {
     help: '<b>⛔ 2026-12-04 起停止進場</b>（11/19～12/04 合計 −310%，比 v6（−178%）差，進場條件沒有幫上忙）。手上的單照原本規則管理到出場，紀錄保留。<br><br><b>一句話：唐奇安v2 的突破，只擋掉「之前沒怎麼動、突然一根暴拉」的那種（最常是拉高出貨），緩漲型和已經在走的強勢幣都照做，目的是把 v2 的大單留下來；出場跟 v4 一樣用漸進鎖利。</b><br><b>【進場：v2 的條件 + 二選一】</b>① 1 小時 K 收盤突破前 168 根（7 天）最高價做多、跌破最低價做空，下一根開盤進場。再要求下面兩個條件<b>至少符合一個</b>：<br>　(a) <b>突破那根 K 的全距 ≤ 突破前 ATR(24) 的 2.5 倍</b>（緩漲型的突破）；<br>　(b) <b>突破前 72 小時已經順向走了 15% 以上</b>（做多看漲幅、做空看跌幅；已經在走的強勢幣再突破，回測裡大單幾乎都來自這群）。<br>兩個都不符合才不進。<br><b>【出場：跟 v4 一樣，先碰到哪條用哪條】</b>初始停損 3 × ATR(24)、12 根通道出場、吊燈停利 3 × ATR，再加<b>漸進鎖利</b>（盤中觸價就出，停損只往有利方向移）：最大獲利到過 2R → 鎖 30%；+15% → 40%；+30% → 60%；+50% → 75%；+80% → 80%。<br><b>【鎖利後冷卻】</b>同一個幣、同一個方向鎖利出場後 48 小時內不再進場（實盤發現鎖利先出場後，同一波行情再突破一次就又追進去，幾乎都買在高點）。<br><b>【止損% / 止盈% 欄】</b>止損% = 初始停損離進場價幾 %。止盈% = 通道、吊燈、鎖利停損三條裡最緊的那條，正的（綠底）= 已鎖住的獲利。<br><b>【回測（11/04～11/14，403 筆實際單重播）】</b>單量約 v2 的 7 成、勝率 58%、總獲利 +160R（v2 +90R）、累積最大回落 −6R（v2 −57R），前後兩段都比 v2 好；v2 那 12 筆最高到過 +50% 的大單全部會進，合計留下 +380%（v2 +368%）。跟 v4 比：v4 勝率較高（67%）但大單只剩 2 筆。<br><b>【要注意】</b>大單多是 1 小時內衝上去的插針，留住的大約是最高點的 3～5 成，不會是 8、9 成；「前 72 小時 ≥ 15%」這群樣本還不多，多頭行情時符合的幣會變多。<br><b>【幣池】</b>成交額前 200 的加密幣（排除代幣化股票），時間以 UTC 為準。從上線後才開始記，不補上線前的單。<br><br>⚠️ 觀察用，只記錄、不會自動下真單（實盤設定成「全部跟單」也不會帶到）。非投資建議。',
   },
   donchianv6: {
-    title: '唐奇安v6 · v2 + 停損最多 10% + 賺過的單最少留 +5% · 1h', load: loadDonchianV6, get: () => donchianv6.value,
-    help: '<b>一句話：進場完全跟唐奇安v2 一樣（不加濾網），停損最多 −10%，賺到 +10% 以上就開始鎖利，讓賺過的單出場時盡量都還有 +5% 以上。</b><br><b>【進場】</b>跟 v2 一樣：1 小時 K 收盤突破前 168 根（7 天）最高價做多、跌破最低價做空，下一根開盤進場。<br><b>【停損】</b>3 × ATR(24)，但如果離進場價超過 10%，就改成進場價 ∓ 10%（停損很寬的單照樣進，只是最多虧 10%）。<br><b>【鎖利（盤中碰到就出，停損只往上移）】</b>最大獲利到過 <b>+10%</b> → 停損移到 <b>+5.5%</b>；之後每多漲 1%，停損再往上 0.5%（到過 +15% 時在 +8%）；到過 <b>+20%</b> → 鎖住最大獲利的 <b>55%</b>；到過 <b>+30% 以上</b> → 鎖住 <b>75%</b>。v2 原本的 12 根通道出場、吊燈 3 × ATR 照樣保留，先碰到哪條用哪條。<br><b>【鎖利後冷卻】</b>同一個幣、同一個方向鎖利出場後 48 小時內不再進場（避免同一波行情在高點追第二次）。<br><b>【止損% / 止盈% 欄】</b>止損% = 初始停損離進場價幾 %（最多 −10%）。止盈% = 通道、吊燈、鎖利停損三條裡最緊的那條，正的（綠底）= 已鎖住的獲利。<br><b>【回測（11/04～11/18，453 筆實際單重播，每筆同樣倉位）】</b>總獲利 +472%（v2 +336%）、最大回落 −163%（v2 −448%）、勝率 43%；最大獲利到過 +10% 的單，94% 出場時還有 +5% 以上（v2 60%）。這組參數是在「到過 +10% 的單至少 85% 保住 +5%」的條件下搜尋出來的，前後兩段都比較好；實際表現可能比回測差。<br><b>【幣池】</b>成交額前 200 的加密幣（排除代幣化股票），時間以 UTC 為準。從上線後才開始記，不補上線前的單。<br><br>⚠️ 觀察用，只記錄、不會自動下真單（實盤設定成「全部跟單」也不會帶到）。非投資建議。',
+    title: '唐奇安v6（已停用）· v2 + 停損最多 10% + 賺過的單最少留 +5% · 1h', load: loadDonchianV6, get: () => donchianv6.value,
+    help: '<b>⛔ 2026-12-27 起停止進場</b>（由 v8 取代：v8 = v6 + 提早保護）。手上的單照原本規則管理到出場，紀錄保留。<br><br><b>一句話：進場完全跟唐奇安v2 一樣（不加濾網），停損最多 −10%，賺到 +10% 以上就開始鎖利，讓賺過的單出場時盡量都還有 +5% 以上。</b><br><b>【進場】</b>跟 v2 一樣：1 小時 K 收盤突破前 168 根（7 天）最高價做多、跌破最低價做空，下一根開盤進場。<br><b>【停損】</b>3 × ATR(24)，但如果離進場價超過 10%，就改成進場價 ∓ 10%（停損很寬的單照樣進，只是最多虧 10%）。<br><b>【鎖利（盤中碰到就出，停損只往上移）】</b>最大獲利到過 <b>+10%</b> → 停損移到 <b>+5.5%</b>；之後每多漲 1%，停損再往上 0.5%（到過 +15% 時在 +8%）；到過 <b>+20%</b> → 鎖住最大獲利的 <b>55%</b>；到過 <b>+30% 以上</b> → 鎖住 <b>75%</b>。v2 原本的 12 根通道出場、吊燈 3 × ATR 照樣保留，先碰到哪條用哪條。<br><b>【鎖利後冷卻】</b>同一個幣、同一個方向鎖利出場後 48 小時內不再進場（避免同一波行情在高點追第二次）。<br><b>【止損% / 止盈% 欄】</b>止損% = 初始停損離進場價幾 %（最多 −10%）。止盈% = 通道、吊燈、鎖利停損三條裡最緊的那條，正的（綠底）= 已鎖住的獲利。<br><b>【回測（11/04～11/18，453 筆實際單重播，每筆同樣倉位）】</b>總獲利 +472%（v2 +336%）、最大回落 −163%（v2 −448%）、勝率 43%；最大獲利到過 +10% 的單，94% 出場時還有 +5% 以上（v2 60%）。這組參數是在「到過 +10% 的單至少 85% 保住 +5%」的條件下搜尋出來的，前後兩段都比較好；實際表現可能比回測差。<br><b>【幣池】</b>成交額前 200 的加密幣（排除代幣化股票），時間以 UTC 為準。從上線後才開始記，不補上線前的單。<br><br>⚠️ 觀察用，只記錄、不會自動下真單（實盤設定成「全部跟單」也不會帶到）。非投資建議。',
   },
   donchianv7: {
-    title: '唐奇安v7 · v6 + 散戶已經擠同一邊就不進 · 1h', load: loadDonchianV7, get: () => donchianv7.value,
-    help: '<b>一句話：唐奇安v6 的全部規則，再多一個條件——突破前一天散戶已經跟著擠到同一邊，就不進。</b><br><b>【為什麼】</b>很多單是「進場那根就是最高點」：突破前散戶已經一路追進同方向，突破時該進的人都進了，後面沒人接，就從進場開始回落。反過來，突破時散戶還在做反方向，他們會被迫停損（軋空 / 軋多），幫價格繼續推——回測裡最大的那幾筆單一半出自這種情況。<br><b>【進場】</b>跟 v2 / v6 一樣：1 小時 K 收盤突破前 168 根（7 天）最高價做多、跌破最低價做空，下一根開盤進場。<b>再看散戶多空帳戶比</b>（Binance 公開資料，每 5 分鐘）：進場前 24 小時，這個比例<b>往我們的方向變動超過 5%</b>（例如做多時多空比 1.50 → 1.58，做空時反過來）就不進。抓不到資料（新幣或 API 失敗）照常進場。<br><b>【停損 / 鎖利 / 冷卻】</b>完全同 v6：停損 3 × ATR(24) 但最多 −10%；最大獲利到過 +10% → 停損 +5.5%，每多 1% 再 +0.5%（+15% 時 +8%），+20% 鎖 55%，+30% 以上鎖 75%；v2 的 12 根通道、吊燈 3 × ATR 保留；鎖利出場後同幣同方向 48 小時不再進。<br><b>【CSV 的 long_acct 欄】</b>進場當下散戶做多帳戶的比例（0～1）。<br><b>【回測（11/04～11/18，453 筆實際單重播，出場都用 v6，每筆同樣倉位）】</b>擋掉約 3 成的單，總獲利 +614%（v6 +472%）、最大回落 −123%（v6 −174%）、勝率 46%（v6 43%）；≥ +20% 的 14 筆大單全部保留，被擋掉的單最好只有 +15.6%。做多、做空分開看都有改善，門檻用 3%～8% 都比 v6 好。<b>但不是每一段都比較好</b>（四段裡有一段變差），而且只有 14 天資料、門檻也是從這段資料挑的，實際表現可能比回測差——主要看跟 v6 並排的實盤結果。<br><b>【幣池】</b>成交額前 200 的加密幣（排除代幣化股票），時間以 UTC 為準。從上線後才開始記，不補上線前的單。<br><br>⚠️ 觀察用，只記錄、不會自動下真單（實盤設定成「全部跟單」也不會帶到）。非投資建議。',
+    title: '唐奇安v7（已停用）· v6 + 散戶已經擠同一邊就不進 · 1h', load: loadDonchianV7, get: () => donchianv7.value,
+    help: '<b>⛔ 2026-12-27 起停止進場</b>（收斂版本：之後只留 v1 / v2 當對照、v8 當基礎、v10 試新規則）。手上的單照原本規則管理到出場，紀錄保留。<br><br><b>一句話：唐奇安v6 的全部規則，再多一個條件——突破前一天散戶已經跟著擠到同一邊，就不進。</b><br><b>【為什麼】</b>很多單是「進場那根就是最高點」：突破前散戶已經一路追進同方向，突破時該進的人都進了，後面沒人接，就從進場開始回落。反過來，突破時散戶還在做反方向，他們會被迫停損（軋空 / 軋多），幫價格繼續推——回測裡最大的那幾筆單一半出自這種情況。<br><b>【進場】</b>跟 v2 / v6 一樣：1 小時 K 收盤突破前 168 根（7 天）最高價做多、跌破最低價做空，下一根開盤進場。<b>再看散戶多空帳戶比</b>（Binance 公開資料，每 5 分鐘）：進場前 24 小時，這個比例<b>往我們的方向變動超過 5%</b>（例如做多時多空比 1.50 → 1.58，做空時反過來）就不進。抓不到資料（新幣或 API 失敗）照常進場。<br><b>【停損 / 鎖利 / 冷卻】</b>完全同 v6：停損 3 × ATR(24) 但最多 −10%；最大獲利到過 +10% → 停損 +5.5%，每多 1% 再 +0.5%（+15% 時 +8%），+20% 鎖 55%，+30% 以上鎖 75%；v2 的 12 根通道、吊燈 3 × ATR 保留；鎖利出場後同幣同方向 48 小時不再進。<br><b>【CSV 的 long_acct 欄】</b>進場當下散戶做多帳戶的比例（0～1）。<br><b>【回測（11/04～11/18，453 筆實際單重播，出場都用 v6，每筆同樣倉位）】</b>擋掉約 3 成的單，總獲利 +614%（v6 +472%）、最大回落 −123%（v6 −174%）、勝率 46%（v6 43%）；≥ +20% 的 14 筆大單全部保留，被擋掉的單最好只有 +15.6%。做多、做空分開看都有改善，門檻用 3%～8% 都比 v6 好。<b>但不是每一段都比較好</b>（四段裡有一段變差），而且只有 14 天資料、門檻也是從這段資料挑的，實際表現可能比回測差——主要看跟 v6 並排的實盤結果。<br><b>【幣池】</b>成交額前 200 的加密幣（排除代幣化股票），時間以 UTC 為準。從上線後才開始記，不補上線前的單。<br><br>⚠️ 觀察用，只記錄、不會自動下真單（實盤設定成「全部跟單」也不會帶到）。非投資建議。',
   },  donchianv8: {
     title: '唐奇安v8 · v6 + 賺過 3% 就保本、5% 鎖 2%、8% 鎖 4% · 1h', load: loadDonchianV8, get: () => donchianv8.value,
-    help: '<b>一句話：唐奇安v6 的進場，加上「賺過就先保護」：最大獲利到過 +3% 就保本，+5% 鎖 +2%，+8% 鎖 +4%，之後接 v6 原本的鎖利。</b><br><b>【為什麼】</b>11/19 之後 v6 的單有 7 成賺過 +3%、一半以上賺過 +5%，可是其中很多最後打到停損（賺過 +3% 又虧錢的 146 筆、合計 −665%）——進場沒那麼差，是 +3%～+10% 這一段沒有保護。<br><b>【進場】</b>跟 v2 / v6 一樣：1 小時 K 收盤突破前 168 根（7 天）最高價做多、跌破最低價做空，下一根開盤進場。<br><b>【出場】</b>停損 3 × ATR(24)，最多 −10%。<b>最大獲利到過 +3% → 停損移到 +0.2%（保本）；+5% → +2%；+8% → +4%</b>；之後接 v6：+10% → +5.5%，每多 1% 再 +0.5%（+15% 時 +8%），+20% 鎖 55%、+30% 以上鎖 75%。<b>保護線只在每小時收盤後更新</b>（用已收 K 的最大獲利），盤中只檢查有沒有碰到——盤中插針碰到 +3% 又馬上回落，不會被保本洗掉。v2 的 12 根通道、吊燈 3 × ATR 保留，先碰到哪條用哪條；鎖利出場後同幣同方向 48 小時不再進。<br><b>【止損% / 止盈% 欄】</b>止損% = 初始停損離進場價幾 %。止盈% = 通道、吊燈、保護線三條裡最緊的那條，正的（綠底）= 已鎖住的獲利。<br><b>【回測（v2 實際進場 11/09～12/03，670 筆，每筆同倉位，扣 0.1%）】</b>合計 +567%、最大回落 −155%、勝率 66%（v6 +228% / −347% / 42%）；11/09～19、11/19～27、11/27～12/03 三段都比 v6 好；三道門檻各前後調整（10 組）結果都差不多。代價是 ≥ +20% 的大單少一些（16 → 13）。<br><b>【幣池】</b>成交額前 200 的加密幣（排除代幣化股票），時間以 UTC 為準。從上線後才開始記。<br><br>⚠️ 觀察用，只記錄、不會自動下真單。非投資建議。',
+    help: '<b>一句話：唐奇安v6 的進場，加上「賺過就先保護」：最大獲利到過 +3% 就保本，+5% 鎖 +2%，+8% 鎖 +4%，之後接 v6 原本的鎖利。</b><br><b>【為什麼】</b>11/19 之後 v6 的單有 7 成賺過 +3%、一半以上賺過 +5%，可是其中很多最後打到停損（賺過 +3% 又虧錢的 146 筆、合計 −665%）——進場沒那麼差，是 +3%～+10% 這一段沒有保護。<br><b>【進場】</b>跟 v2 / v6 一樣：1 小時 K 收盤突破前 168 根（7 天）最高價做多、跌破最低價做空，下一根開盤進場。<br><b>【出場】</b>停損 3 × ATR(24)，最多 −10%。<b>最大獲利到過 +3% → 停損移到 +0.2%（保本）；+5% → +2%；+8% → +4%</b>；之後接 v6：+10% → +5.5%，每多 1% 再 +0.5%（+15% 時 +8%），+20% 鎖 55%、+30% 以上鎖 75%。<b>保護線只在每小時收盤後更新</b>（用已收 K 的最大獲利），盤中只檢查有沒有碰到——盤中插針碰到 +3% 又馬上回落，不會被保本洗掉。v2 的 12 根通道、吊燈 3 × ATR 保留，先碰到哪條用哪條；鎖利出場後同幣同方向 48 小時不再進。<br><b>【止損% / 止盈% 欄】</b>止損% = 初始停損離進場價幾 %。止盈% = 通道、吊燈、保護線三條裡最緊的那條，正的（綠底）= 已鎖住的獲利。<br><b>【回測（v2 實際進場 11/09～12/03，670 筆，每筆同倉位，扣 0.1%）】</b>合計 +567%、最大回落 −155%、勝率 66%（v6 +228% / −347% / 42%）；11/09～19、11/19～27、11/27～12/03 三段都比 v6 好；三道門檻各前後調整（10 組）結果都差不多。代價是 ≥ +20% 的大單少一些（16 → 13）。<br><b>【2026-12-27 修正】</b>收盤後才算出新的保護線、但價格早就跌回線下時，以前仍用保護價記出場，獲利記得太高（12/04～12/27 網站 +664%，重算約 +356%）。現在改用下一根開盤價出場。修正前的紀錄沒有改。<br><b>【幣池】</b>成交額前 200 的加密幣（排除代幣化股票），時間以 UTC 為準。從上線後才開始記。<br><br>⚠️ 觀察用，只記錄、不會自動下真單。非投資建議。',
   },
   donchianv9: {
-    title: '唐奇安v9 · v8 + 盤整夠窄（7 天 ≤ 25%）才進 · 1h', load: loadDonchianV9, get: () => donchianv9.value,
-    help: '<b>一句話：唐奇安v8，再加一個進場條件——突破之前的 7 天要盤整得夠窄（最高 / 最低價差 ≤ 25%）才做。</b><br><b>【為什麼】</b>回測把 670 筆單依「突破前 7 天通道有多寬」分五組：盤整越窄，突破後越能走（最窄那組每筆 +1.8%，最寬那組 +0.35%）；在 11/09～19、11/19～27、11/27～12/03 三段，≤ 25% 的那批都是賺的。寬通道的突破常常只是大波動裡的一次假突破。<br><b>【進場】</b>v2 的 168 根突破，再要求突破前 168 根（不含突破那根）的最高價 ÷ 最低價 − 1 ≤ 25%。<br><b>【出場】</b>停損 3 × ATR(24)，最多 −10%。<b>最大獲利到過 +3% → 停損移到 +0.2%（保本）；+5% → +2%；+8% → +4%</b>；之後接 v6：+10% → +5.5%，每多 1% 再 +0.5%（+15% 時 +8%），+20% 鎖 55%、+30% 以上鎖 75%。<b>保護線只在每小時收盤後更新</b>（用已收 K 的最大獲利），盤中只檢查有沒有碰到——盤中插針碰到 +3% 又馬上回落，不會被保本洗掉。v2 的 12 根通道、吊燈 3 × ATR 保留，先碰到哪條用哪條；鎖利出場後同幣同方向 48 小時不再進。<br><b>【止損% / 止盈% 欄】</b>止損% = 初始停損離進場價幾 %。止盈% = 通道、吊燈、保護線三條裡最緊的那條，正的（綠底）= 已鎖住的獲利。<br><b>【回測（同 v8）】</b>327 筆、每筆平均 +1.18%（v8 +0.85%）、合計 +386%、最大回落 −81%（v8 −155%），三段都是正的（+333 / +24 / +28）；門檻用 20% 也三段都正。<b>代價</b>：單量少一半，≥ +20% 的大單從 13 筆變 4 筆——總獲利比 v8 少，但每筆比較有把握、回落小很多。<br><b>【要注意】</b>只有 3 週多的資料、門檻是從同一批資料找的；跟 v8 並排看實盤。<br><b>【幣池】</b>同 v8。<br><br>⚠️ 觀察用，只記錄、不會自動下真單。非投資建議。',
+    title: '唐奇安v9（已停用）· v8 + 盤整夠窄（7 天 ≤ 25%）才進 · 1h', load: loadDonchianV9, get: () => donchianv9.value,
+    help: '<b>⛔ 2026-12-27 起停止進場</b>（「盤整夠窄才進」在上線後的資料沒有用：12/06 之後最窄的那組反而虧最多）。手上的單照原本規則管理到出場，紀錄保留。<br><br><b>一句話：唐奇安v8，再加一個進場條件——突破之前的 7 天要盤整得夠窄（最高 / 最低價差 ≤ 25%）才做。</b><br><b>【為什麼】</b>回測把 670 筆單依「突破前 7 天通道有多寬」分五組：盤整越窄，突破後越能走（最窄那組每筆 +1.8%，最寬那組 +0.35%）；在 11/09～19、11/19～27、11/27～12/03 三段，≤ 25% 的那批都是賺的。寬通道的突破常常只是大波動裡的一次假突破。<br><b>【進場】</b>v2 的 168 根突破，再要求突破前 168 根（不含突破那根）的最高價 ÷ 最低價 − 1 ≤ 25%。<br><b>【出場】</b>停損 3 × ATR(24)，最多 −10%。<b>最大獲利到過 +3% → 停損移到 +0.2%（保本）；+5% → +2%；+8% → +4%</b>；之後接 v6：+10% → +5.5%，每多 1% 再 +0.5%（+15% 時 +8%），+20% 鎖 55%、+30% 以上鎖 75%。<b>保護線只在每小時收盤後更新</b>（用已收 K 的最大獲利），盤中只檢查有沒有碰到——盤中插針碰到 +3% 又馬上回落，不會被保本洗掉。v2 的 12 根通道、吊燈 3 × ATR 保留，先碰到哪條用哪條；鎖利出場後同幣同方向 48 小時不再進。<br><b>【止損% / 止盈% 欄】</b>止損% = 初始停損離進場價幾 %。止盈% = 通道、吊燈、保護線三條裡最緊的那條，正的（綠底）= 已鎖住的獲利。<br><b>【回測（同 v8）】</b>327 筆、每筆平均 +1.18%（v8 +0.85%）、合計 +386%、最大回落 −81%（v8 −155%），三段都是正的（+333 / +24 / +28）；門檻用 20% 也三段都正。<b>代價</b>：單量少一半，≥ +20% 的大單從 13 筆變 4 筆——總獲利比 v8 少，但每筆比較有把握、回落小很多。<br><b>【要注意】</b>只有 3 週多的資料、門檻是從同一批資料找的；跟 v8 並排看實盤。<br><b>【幣池】</b>同 v8。<br><br>⚠️ 觀察用，只記錄、不會自動下真單。非投資建議。',
+  },
+  donchianv10: {
+    title: '唐奇安v10 · v8 + 大盤一起漲時不做多 · 1h', load: loadDonchianV10, get: () => donchianv10.value,
+    help: '<b>一句話：唐奇安v8，再加一個條件——市場上超過 60% 的幣在 24 小時內上漲時，不做多。做空不受影響。</b><br><b>【為什麼】</b>大家一起漲的時候，做多突破多半是被大盤帶上去的，不是這個幣自己有買盤，突破後很容易跌回來。<br><b>【進場】</b>跟 v2 / v8 一樣：1 小時 K 收盤突破前 168 根（7 天）最高價做多、跌破最低價做空，下一根開盤進場。<b>做多時再看大盤</b>：成交額前 200 的加密幣裡，最新收盤價高於 24 小時前的比例超過 60% → 不進。這一小時抓到 K 線的幣不到 100 個（算不準）也不做多。上面那行處理紀錄的「大盤一起漲不做多」就是被這條擋掉的數量。<br><b>【出場】</b>完全同 v8：停損 3 × ATR(24)，最多 −10%；最大獲利到過 +3% → 保本（+0.2%），+5% → +2%，+8% → +4%，+10% → +5.5%，每多 1% 再 +0.5%，+20% 鎖 55%、+30% 以上鎖 75%；保護線每小時收盤後更新，盤中碰到就出；12 根通道、吊燈 3 × ATR 保留；鎖利出場後同幣同方向 48 小時不再進。<br><b>【回測（11/09～12/27 實際進場，用 v8 出場重播，扣 0.1%）】</b>被擋掉的多單：11/09～12/04 共 95 筆 −121%、12/06～12/27 共 177 筆 −139%；留下的多單 +112% / +44%。門檻 50%～70% 方向都一樣。<br><b>【要注意】</b>這條規則是看過這段資料才找到的，要看上線後的單才知道有沒有用——跟 v8 並排比。<br><b>【幣池】</b>同 v8。從上線後才開始記。<br><br>⚠️ 觀察用，只記錄、不會自動下真單（實盤設定成「全部跟單」也不會帶到）。非投資建議。',
   },
 
   volbrk: {
@@ -1012,7 +1026,7 @@ async function manualExit(t) {
 // admin-only: download the current strategy book's full trade history as CSV
 async function exportCSV() {
   const map = { paper: 'main', gamble: 'gamble', emaonly: 'emaonly' }
-  const bookName = map[mainTab.value] || (mainTab.value.startsWith('pulsar') || mainTab.value === 'donchian' || mainTab.value === 'donchianv2' || mainTab.value === 'donchianv3' || mainTab.value === 'donchianv4' || mainTab.value === 'donchianv5' || mainTab.value === 'donchianv6' || mainTab.value === 'donchianv7' || mainTab.value === 'donchianv8' || mainTab.value === 'donchianv9' || mainTab.value === 'volbrk' ? mainTab.value : '') // 脈衝星家族、唐奇安(v2)、波動突破:分頁名 = book 名
+  const bookName = map[mainTab.value] || (mainTab.value.startsWith('pulsar') || mainTab.value === 'donchian' || mainTab.value === 'donchianv2' || mainTab.value === 'donchianv3' || mainTab.value === 'donchianv4' || mainTab.value === 'donchianv5' || mainTab.value === 'donchianv6' || mainTab.value === 'donchianv7' || mainTab.value === 'donchianv8' || mainTab.value === 'donchianv9' || mainTab.value === 'donchianv10' || mainTab.value === 'volbrk' ? mainTab.value : '') // 脈衝星家族、唐奇安(v2)、波動突破:分頁名 = book 名
   if (!bookName) return
   try {
     const res = await authFetch('/api/admin/export?book=' + bookName)
@@ -1588,6 +1602,7 @@ function loadAll() {
   if (canTab('donchianv7')) loadDonchianV7()
   if (canTab('donchianv8')) loadDonchianV8()
   if (canTab('donchianv9')) loadDonchianV9()
+  if (canTab('donchianv10')) loadDonchianV10()
   if (canTab('volbrk')) loadVolBrk()
   if (canTab('orderblockv2')) loadOrderBlockV2()
   if (canTab('surge')) loadSurge()
@@ -1681,7 +1696,7 @@ async function installApp() {
 
 // tabs a push notification may deep-link to (from the ?tab= query on cold start
 // or a SW postMessage when the app is already open).
-const NAV_TABS = ['paper', 'gamble', 'emaonly', 'ranking', 'radar', 'signals', 'scorelog', 'sr', 'ema200', 'upbit', 'news', 'funding', 'unlock', 'robinhood', 'sectors', 'articles', 'conv', 'bollema', 'surge', 'pulsarv3', 'pulsarv12', 'pulsarv13', 'pulsarv14', 'donchian', 'donchianv2', 'donchianv3', 'donchianv4', 'donchianv5', 'donchianv6', 'donchianv7', 'donchianv8', 'donchianv9', 'volbrk', 'orderblockv2', 'srmtf', 'newsalpha', 'patterns', 'referral']
+const NAV_TABS = ['paper', 'gamble', 'emaonly', 'ranking', 'radar', 'signals', 'scorelog', 'sr', 'ema200', 'upbit', 'news', 'funding', 'unlock', 'robinhood', 'sectors', 'articles', 'conv', 'bollema', 'surge', 'pulsarv3', 'pulsarv12', 'pulsarv13', 'pulsarv14', 'donchian', 'donchianv2', 'donchianv3', 'donchianv4', 'donchianv5', 'donchianv6', 'donchianv7', 'donchianv8', 'donchianv9', 'donchianv10', 'volbrk', 'orderblockv2', 'srmtf', 'newsalpha', 'patterns', 'referral']
 function gotoTab(t) { if (NAV_TABS.includes(t)) mainTab.value = t }
 
 // ---- 網址 ↔ 分頁 雙向同步 ----
@@ -1830,7 +1845,7 @@ const TAB_MIN_ROLE_FALLBACK = {
   paper: 'vip', emaonly: 'vip',
   sr: 'vip', ema200: 'vip',
   admin: 'admin', referral: 'admin', conv: 'vip', pulsarv12: 'vip',
-  gamble: 'admin', bollema: 'admin', surge: 'admin', pulsarv3: 'admin', pulsarv13: 'admin', pulsarv14: 'admin', donchian: 'admin', donchianv2: 'admin', donchianv3: 'admin', donchianv4: 'admin', donchianv5: 'admin', donchianv6: 'admin', donchianv7: 'admin', donchianv8: 'admin', donchianv9: 'admin', volbrk: 'admin', orderblockv2: 'admin', srmtf: 'admin', polyscout: 'admin', newsalpha: 'admin', patterns: 'admin', walls: 'admin',
+  gamble: 'admin', bollema: 'admin', surge: 'admin', pulsarv3: 'admin', pulsarv13: 'admin', pulsarv14: 'admin', donchian: 'admin', donchianv2: 'admin', donchianv3: 'admin', donchianv4: 'admin', donchianv5: 'admin', donchianv6: 'admin', donchianv7: 'admin', donchianv8: 'admin', donchianv9: 'admin', donchianv10: 'admin', volbrk: 'admin', orderblockv2: 'admin', srmtf: 'admin', polyscout: 'admin', newsalpha: 'admin', patterns: 'admin', walls: 'admin',
 }
 const tabPerms = ref({})
 const tabKinds = ref({}) // tab → 'info' | 'signal'(後台可調,見 /api/tab-kinds)
@@ -1894,7 +1909,7 @@ const TAB_NAMES = {
   sectors: '板塊強弱', robinhood: 'Robinhood', whales: '名人動向', articles: '文章專欄', oi: 'OI 儀表板', signals: '多空推薦',
   radar: '爆發雷達', scorelog: '訊號紀錄', paper: '星軌', gamble: '超新星', emaonly: '銀河', conv: '冥王星',
   sr: '支撐壓力', ema200: 'EMA200 穿越', bollema: '海王星', surge: '爆量脈搏', pulsarv3: '脈衝星v3',
-  pulsarv12: '脈衝星', pulsarv13: '脈衝星v13', pulsarv14: '脈衝星v14', donchian: '唐奇安', donchianv2: '唐奇安v2', donchianv3: '唐奇安v3', donchianv4: '唐奇安v4', donchianv5: '唐奇安v5', donchianv6: '唐奇安v6', donchianv7: '唐奇安v7', donchianv8: '唐奇安v8', donchianv9: '唐奇安v9', volbrk: '波動突破', orderblockv2: '太陽', srmtf: '反轉訊號', polyscout: '聰明錢共識', newsalpha: '消息雷達', patterns: '型態掃描', walls: '掛單牆',
+  pulsarv12: '脈衝星', pulsarv13: '脈衝星v13', pulsarv14: '脈衝星v14', donchian: '唐奇安', donchianv2: '唐奇安v2', donchianv3: '唐奇安v3', donchianv4: '唐奇安v4', donchianv5: '唐奇安v5', donchianv6: '唐奇安v6', donchianv7: '唐奇安v7', donchianv8: '唐奇安v8', donchianv9: '唐奇安v9', donchianv10: '唐奇安v10', volbrk: '波動突破', orderblockv2: '太陽', srmtf: '反轉訊號', polyscout: '聰明錢共識', newsalpha: '消息雷達', patterns: '型態掃描', walls: '掛單牆',
 }
 function tabName(t) { return TAB_NAMES[t] || '' }
 // 導覽列改為「身分 × 類型」二維:每個身分列(公開/會員/VIP)再拆資訊 / 訊號兩列。
@@ -1914,7 +1929,7 @@ const NAV_GROUPS = computed(() => {
 const TAB_KIND_FALLBACK = {
   signals: 'signal', scorelog: 'signal', radar: 'signal',
   paper: 'signal', gamble: 'signal', emaonly: 'signal', conv: 'signal',
-  bollema: 'signal', surge: 'signal', pulsarv3: 'signal', pulsarv12: 'signal', pulsarv13: 'signal', pulsarv14: 'signal', donchian: 'signal', donchianv2: 'signal', donchianv3: 'signal', donchianv4: 'signal', donchianv5: 'signal', donchianv6: 'signal', donchianv7: 'signal', donchianv8: 'signal', donchianv9: 'signal', volbrk: 'signal', orderblockv2: 'signal', srmtf: 'signal', newsalpha: 'signal',
+  bollema: 'signal', surge: 'signal', pulsarv3: 'signal', pulsarv12: 'signal', pulsarv13: 'signal', pulsarv14: 'signal', donchian: 'signal', donchianv2: 'signal', donchianv3: 'signal', donchianv4: 'signal', donchianv5: 'signal', donchianv6: 'signal', donchianv7: 'signal', donchianv8: 'signal', donchianv9: 'signal', donchianv10: 'signal', volbrk: 'signal', orderblockv2: 'signal', srmtf: 'signal', newsalpha: 'signal',
 }
 // 導覽列的顯示順序;分組是動態的,這裡只決定同一格內的先後。
 // 注意:跟上面的 NAV_TABS 是兩回事 —— 那個是推播深連結的白名單,少了 admin/oi/list 等。
@@ -1922,7 +1937,7 @@ const NAV_ORDER = [
   'ranking', 'list', 'heatmap', 'events', 'flow', 'capital', 'upbit', 'news', 'funding', 'unlock', 'sectors', 'robinhood', 'whales', 'articles',
   'oi', 'signals', 'scorelog', 'radar',
   'paper', 'emaonly', 'conv', 'sr', 'ema200', 'pulsarv12',
-  'admin', 'referral', 'polyscout', 'gamble', 'bollema', 'surge', 'pulsarv3', 'pulsarv13', 'pulsarv14', 'donchian', 'donchianv2', 'donchianv3', 'donchianv4', 'donchianv5', 'donchianv6', 'donchianv7', 'donchianv8', 'donchianv9', 'volbrk', 'orderblockv2', 'srmtf', 'newsalpha', 'patterns', 'walls',
+  'admin', 'referral', 'polyscout', 'gamble', 'bollema', 'surge', 'pulsarv3', 'pulsarv13', 'pulsarv14', 'donchian', 'donchianv2', 'donchianv3', 'donchianv4', 'donchianv5', 'donchianv6', 'donchianv7', 'donchianv8', 'donchianv9', 'donchianv10', 'volbrk', 'orderblockv2', 'srmtf', 'newsalpha', 'patterns', 'walls',
 ]
 // 這個標籤該不該出現在這一格:身分列與類型對得上就顯示。
 // 公開/會員/VIP 三列「一律顯示」(不論目前身分能否進入)—— 未登入者也看得到會員/VIP
@@ -2509,6 +2524,9 @@ watch([role, tabPerms, authReady], () => {
           <button v-if="inGroup('donchianv9', grp[0])" :class="{ active: mainTab === 'donchianv9', lk: !canTab('donchianv9') }" @click="navTo('donchianv9', loadDonchianV9)">
             唐奇安v9<em v-if="donchianv9 && donchianv9.open.length" class="navbadge">{{ donchianv9.open.length }}</em><i v-if="!canTab('donchianv9')" class="navlk">🔒</i>
           </button>
+          <button v-if="inGroup('donchianv10', grp[0])" :class="{ active: mainTab === 'donchianv10', lk: !canTab('donchianv10') }" @click="navTo('donchianv10', loadDonchianV10)">
+            唐奇安v10<em v-if="donchianv10 && donchianv10.open.length" class="navbadge">{{ donchianv10.open.length }}</em><i v-if="!canTab('donchianv10')" class="navlk">🔒</i>
+          </button>
           <button v-if="inGroup('volbrk', grp[0])" :class="{ active: mainTab === 'volbrk', lk: !canTab('volbrk') }" @click="navTo('volbrk', loadVolBrk)">
             波動突破<em v-if="volbrkHeld" class="navbadge">{{ volbrkHeld }}</em><i v-if="!canTab('volbrk')" class="navlk">🔒</i>
           </button>
@@ -2912,7 +2930,7 @@ watch([role, tabPerms, authReady], () => {
     <section v-else-if="micro && canTab(mainTab)">
       <div class="mk-head">
         <h2>{{ micro.title }}<span class="help" tabindex="0">?<span class="help-pop" v-html="micro.help"></span></span></h2>
-        <span class="mk-actions"><span class="mk-count" v-if="microState">進行中 {{ microState.open.length }}</span><button v-if="can('admin') && (mainTab.startsWith('pulsar') || mainTab === 'donchian' || mainTab === 'donchianv2' || mainTab === 'donchianv3' || mainTab === 'donchianv4' || mainTab === 'donchianv5' || mainTab === 'donchianv6' || mainTab === 'donchianv7' || mainTab === 'donchianv8' || mainTab === 'donchianv9' || mainTab === 'volbrk')" class="csvbtn" @click="exportCSV">⬇ 匯出 CSV</button><button class="clearbtn" @click="clearStrat(mainTab, micro.load, true)">清已結束</button><button class="clearbtn" @click="clearStrat(mainTab, micro.load, false)">全部</button></span>
+        <span class="mk-actions"><span class="mk-count" v-if="microState">進行中 {{ microState.open.length }}</span><button v-if="can('admin') && (mainTab.startsWith('pulsar') || mainTab === 'donchian' || mainTab === 'donchianv2' || mainTab === 'donchianv3' || mainTab === 'donchianv4' || mainTab === 'donchianv5' || mainTab === 'donchianv6' || mainTab === 'donchianv7' || mainTab === 'donchianv8' || mainTab === 'donchianv9' || mainTab === 'donchianv10' || mainTab === 'volbrk')" class="csvbtn" @click="exportCSV">⬇ 匯出 CSV</button><button class="clearbtn" @click="clearStrat(mainTab, micro.load, true)">清已結束</button><button class="clearbtn" @click="clearStrat(mainTab, micro.load, false)">全部</button></span>
       </div>
       <p v-if="dcDiag" class="dcdiag" :class="{ warn: dcDiag.warn }">{{ dcDiag.text }}</p>
       <div class="shead-row" v-if="stratTagsOf(curStrat).length"><span class="shead-badge">{{ stratBadge(mainTab) }}</span><span v-for="tg in stratTagsOf(curStrat)" :key="tg" class="stag2"># {{ tg }}</span></div>

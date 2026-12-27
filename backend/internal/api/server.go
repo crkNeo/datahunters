@@ -169,6 +169,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/api/donchianv7", s.gateTab("donchianv7", s.handleDonchianV7))       // 唐奇安v7(v6 + 散戶擠同邊不進)
 	mux.HandleFunc("/api/donchianv8", s.gateTab("donchianv8", s.handleDonchianV8))       // 唐奇安v8(v6 + 提早保護)
 	mux.HandleFunc("/api/donchianv9", s.gateTab("donchianv9", s.handleDonchianV9))       // 唐奇安v9(v8 + 盤整夠窄才進)
+	mux.HandleFunc("/api/donchianv10", s.gateTab("donchianv10", s.handleDonchianV10))    // 唐奇安v10(v8 + 大盤一起漲時不做多)
 	mux.HandleFunc("/api/donchian", s.gateTab("donchian", s.handleDonchian))             // 唐奇安長通道突破
 	mux.HandleFunc("/api/volbrk", s.gateTab("volbrk", s.handleVolBrk))                   // 波動突破
 	mux.HandleFunc("/api/orderblockv2", s.gateTab("orderblockv2", s.handleOrderBlockV2)) // 太陽(原訂單塊v2,SMC 訂單塊 + 斐波 0-0.236,1h/4h)
@@ -592,7 +593,7 @@ func (s *Server) handleGamble(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	book := r.URL.Query().Get("book")
 	switch {
-	case book == "main", book == "gamble", book == "emaonly", book == "donchian", book == "donchianv2", book == "donchianv3", book == "donchianv4", book == "donchianv5", book == "donchianv6", book == "donchianv7", book == "donchianv8", book == "donchianv9", book == "volbrk", cache.IsPulsarBook(book):
+	case book == "main", book == "gamble", book == "emaonly", book == "donchian", book == "donchianv2", book == "donchianv3", book == "donchianv4", book == "donchianv5", book == "donchianv6", book == "donchianv7", book == "donchianv8", book == "donchianv9", book == "donchianv10", book == "volbrk", cache.IsPulsarBook(book):
 	default:
 		http.Error(w, "unknown book", http.StatusBadRequest)
 		return
@@ -849,6 +850,11 @@ func (s *Server) handleDonchianV8(w http.ResponseWriter, r *http.Request) {
 // handleDonchianV9 serves 唐奇安v9(v8 + 突破前 7 天通道寬度 ≤ 25% 才進).
 func (s *Server) handleDonchianV9(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.store.DonchianV9State())
+}
+
+// handleDonchianV10 serves 唐奇安v10(v8 + 24h 上漲的幣超過 60% 就不做多).
+func (s *Server) handleDonchianV10(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, s.store.DonchianV10State())
 }
 
 // handleVolBrk serves the 波動突破 (UTC 日內,觸上緣做多、換日平倉) tracker:今天待觸發的計畫 + 持倉 + 已結束。

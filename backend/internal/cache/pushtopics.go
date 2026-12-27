@@ -46,6 +46,7 @@ var pushTopicDefs = []pushTopicDef{
 	{"strat:donchianv7", "唐奇安v7", "strategy", "donchianv7"},
 	{"strat:donchianv8", "唐奇安v8", "strategy", "donchianv8"},
 	{"strat:donchianv9", "唐奇安v9", "strategy", "donchianv9"},
+	{"strat:donchianv10", "唐奇安v10", "strategy", "donchianv10"},
 	{"strat:volbrk", "波動突破", "strategy", "volbrk"},
 	{"strat:newsalpha", "消息雷達模擬單", "strategy", "newsalpha"},
 	{"strat:orderblockv2", "太陽 1H", "strategy", "orderblockv2"},
