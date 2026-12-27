@@ -1595,14 +1595,10 @@ function loadAll() {
   if (canTab('pulsarv14')) loadPulsarV14()
   if (canTab('donchian')) loadDonchian()
   if (canTab('donchianv2')) loadDonchianV2()
-  if (canTab('donchianv3')) loadDonchianV3()
-  if (canTab('donchianv4')) loadDonchianV4()
-  if (canTab('donchianv5')) loadDonchianV5()
-  if (canTab('donchianv6')) loadDonchianV6()
-  if (canTab('donchianv7')) loadDonchianV7()
   if (canTab('donchianv8')) loadDonchianV8()
-  if (canTab('donchianv9')) loadDonchianV9()
   if (canTab('donchianv10')) loadDonchianV10()
+  // 已停用的唐奇安版本不在導覽列上,只有用網址直接開那一頁時才載
+  if (RETIRED_TABS.includes(mainTab.value) && canTab(mainTab.value)) microMeta[mainTab.value].load()
   if (canTab('volbrk')) loadVolBrk()
   if (canTab('orderblockv2')) loadOrderBlockV2()
   if (canTab('surge')) loadSurge()
@@ -1931,13 +1927,15 @@ const TAB_KIND_FALLBACK = {
   paper: 'signal', gamble: 'signal', emaonly: 'signal', conv: 'signal',
   bollema: 'signal', surge: 'signal', pulsarv3: 'signal', pulsarv12: 'signal', pulsarv13: 'signal', pulsarv14: 'signal', donchian: 'signal', donchianv2: 'signal', donchianv3: 'signal', donchianv4: 'signal', donchianv5: 'signal', donchianv6: 'signal', donchianv7: 'signal', donchianv8: 'signal', donchianv9: 'signal', donchianv10: 'signal', volbrk: 'signal', orderblockv2: 'signal', srmtf: 'signal', newsalpha: 'signal',
 }
+// 已停用的策略:頁籤拿掉,頁面留著(/donchianv3 這種網址還能看紀錄與沒出場的單)。
+const RETIRED_TABS = ['donchianv3', 'donchianv4', 'donchianv5', 'donchianv6', 'donchianv7', 'donchianv9']
 // 導覽列的顯示順序;分組是動態的,這裡只決定同一格內的先後。
 // 注意:跟上面的 NAV_TABS 是兩回事 —— 那個是推播深連結的白名單,少了 admin/oi/list 等。
 const NAV_ORDER = [
   'ranking', 'list', 'heatmap', 'events', 'flow', 'capital', 'upbit', 'news', 'funding', 'unlock', 'sectors', 'robinhood', 'whales', 'articles',
   'oi', 'signals', 'scorelog', 'radar',
   'paper', 'emaonly', 'conv', 'sr', 'ema200', 'pulsarv12',
-  'admin', 'referral', 'polyscout', 'gamble', 'bollema', 'surge', 'pulsarv3', 'pulsarv13', 'pulsarv14', 'donchian', 'donchianv2', 'donchianv3', 'donchianv4', 'donchianv5', 'donchianv6', 'donchianv7', 'donchianv8', 'donchianv9', 'donchianv10', 'volbrk', 'orderblockv2', 'srmtf', 'newsalpha', 'patterns', 'walls',
+  'admin', 'referral', 'polyscout', 'gamble', 'bollema', 'surge', 'pulsarv3', 'pulsarv13', 'pulsarv14', 'donchian', 'donchianv2', 'donchianv8', 'donchianv10', 'volbrk', 'orderblockv2', 'srmtf', 'newsalpha', 'patterns', 'walls',
 ]
 // 這個標籤該不該出現在這一格:身分列與類型對得上就顯示。
 // 公開/會員/VIP 三列「一律顯示」(不論目前身分能否進入)—— 未登入者也看得到會員/VIP
@@ -2503,26 +2501,8 @@ watch([role, tabPerms, authReady], () => {
           <button v-if="inGroup('donchianv2', grp[0])" :class="{ active: mainTab === 'donchianv2', lk: !canTab('donchianv2') }" @click="navTo('donchianv2', loadDonchianV2)">
             唐奇安v2<em v-if="donchianv2 && donchianv2.open.length" class="navbadge">{{ donchianv2.open.length }}</em><i v-if="!canTab('donchianv2')" class="navlk">🔒</i>
           </button>
-          <button v-if="inGroup('donchianv3', grp[0])" :class="{ active: mainTab === 'donchianv3', lk: !canTab('donchianv3') }" @click="navTo('donchianv3', loadDonchianV3)">
-            唐奇安v3<em v-if="donchianv3 && donchianv3.open.length" class="navbadge">{{ donchianv3.open.length }}</em><i v-if="!canTab('donchianv3')" class="navlk">🔒</i>
-          </button>
-          <button v-if="inGroup('donchianv4', grp[0])" :class="{ active: mainTab === 'donchianv4', lk: !canTab('donchianv4') }" @click="navTo('donchianv4', loadDonchianV4)">
-            唐奇安v4<em v-if="donchianv4 && donchianv4.open.length" class="navbadge">{{ donchianv4.open.length }}</em><i v-if="!canTab('donchianv4')" class="navlk">🔒</i>
-          </button>
-          <button v-if="inGroup('donchianv5', grp[0])" :class="{ active: mainTab === 'donchianv5', lk: !canTab('donchianv5') }" @click="navTo('donchianv5', loadDonchianV5)">
-            唐奇安v5<em v-if="donchianv5 && donchianv5.open.length" class="navbadge">{{ donchianv5.open.length }}</em><i v-if="!canTab('donchianv5')" class="navlk">🔒</i>
-          </button>
-          <button v-if="inGroup('donchianv6', grp[0])" :class="{ active: mainTab === 'donchianv6', lk: !canTab('donchianv6') }" @click="navTo('donchianv6', loadDonchianV6)">
-            唐奇安v6<em v-if="donchianv6 && donchianv6.open.length" class="navbadge">{{ donchianv6.open.length }}</em><i v-if="!canTab('donchianv6')" class="navlk">🔒</i>
-          </button>
-          <button v-if="inGroup('donchianv7', grp[0])" :class="{ active: mainTab === 'donchianv7', lk: !canTab('donchianv7') }" @click="navTo('donchianv7', loadDonchianV7)">
-            唐奇安v7<em v-if="donchianv7 && donchianv7.open.length" class="navbadge">{{ donchianv7.open.length }}</em><i v-if="!canTab('donchianv7')" class="navlk">🔒</i>
-          </button>
           <button v-if="inGroup('donchianv8', grp[0])" :class="{ active: mainTab === 'donchianv8', lk: !canTab('donchianv8') }" @click="navTo('donchianv8', loadDonchianV8)">
             唐奇安v8<em v-if="donchianv8 && donchianv8.open.length" class="navbadge">{{ donchianv8.open.length }}</em><i v-if="!canTab('donchianv8')" class="navlk">🔒</i>
-          </button>
-          <button v-if="inGroup('donchianv9', grp[0])" :class="{ active: mainTab === 'donchianv9', lk: !canTab('donchianv9') }" @click="navTo('donchianv9', loadDonchianV9)">
-            唐奇安v9<em v-if="donchianv9 && donchianv9.open.length" class="navbadge">{{ donchianv9.open.length }}</em><i v-if="!canTab('donchianv9')" class="navlk">🔒</i>
           </button>
           <button v-if="inGroup('donchianv10', grp[0])" :class="{ active: mainTab === 'donchianv10', lk: !canTab('donchianv10') }" @click="navTo('donchianv10', loadDonchianV10)">
             唐奇安v10<em v-if="donchianv10 && donchianv10.open.length" class="navbadge">{{ donchianv10.open.length }}</em><i v-if="!canTab('donchianv10')" class="navlk">🔒</i>
