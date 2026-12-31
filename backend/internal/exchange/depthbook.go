@@ -32,7 +32,7 @@ const (
 	DepthSnapLimit    = 1000      // 快照深度
 	DepthKeepPct      = 25.0      // 書保留現價上下幾 % 的價位
 	DepthRefreshAfter = time.Hour // 快照超過 1 小時、而且沒有別的快照要抓時,重抓一次
-	depthBufMax       = 400       // 等快照時最多暫存幾個事件
+	depthBufMax       = 60        // 等快照時最多暫存幾個事件(約 30 秒;快照是當下抓的,更早的事件用不到)
 )
 
 // BookLevel 是訂單簿的一個價位。
@@ -378,7 +378,7 @@ func (b *localBook) applyLocked(ev depthEvent) bool {
 	}
 	b.lastU = ev.Final
 	b.nApplied++
-	if b.nApplied%200 == 0 {
+	if b.nApplied%50 == 0 {
 		b.pruneLocked()
 	}
 	return true
@@ -392,13 +392,17 @@ func setLevel(m map[float64]float64, lv [2]float64) {
 	}
 }
 
-// pruneLocked 丟掉離現價太遠(> DepthKeepPct)的價位。
+// pruneLocked 丟掉離現價太遠(> DepthKeepPct)、以及快照範圍外的價位(Book 本來就不給,留著只是佔記憶體)。
 func (b *localBook) pruneLocked() {
 	mid := midOf(b.bids, b.asks)
 	if mid <= 0 {
 		return
 	}
 	lo, hi := mid*(1-DepthKeepPct/100), mid*(1+DepthKeepPct/100)
+	lo = math.Max(lo, b.snapLo)
+	if b.snapHi > 0 {
+		hi = math.Min(hi, b.snapHi)
+	}
 	for p := range b.bids {
 		if p < lo {
 			delete(b.bids, p)

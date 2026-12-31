@@ -1,12 +1,15 @@
 package cache
 
 import (
-	"bytes"
 	"compress/gzip"
 	"encoding/gob"
+	"errors"
+	"io"
 	"log"
+	"maps"
 	"math"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -66,45 +69,93 @@ func wallStatePath() string {
 }
 
 // saveState 把回看紀錄、還在的牆、熱力圖存成一個檔(先寫暫存檔再改名,寫到一半當機也不會壞)。
+// 鎖內只複製指標 / 切片頭(結束的牆和熱力圖的欄寫入後就不再改),編碼與壓縮在鎖外、分塊直接寫進檔案:
+// 整包先編在記憶體裡的話,每 2 分鐘會多吃幾十 MB,小主機會被系統砍掉。
 func (e *wallsEngine) saveState() {
-	var raw, buf bytes.Buffer
-	e.mu.Lock() // 只在編碼時鎖住;壓縮、寫檔在鎖外
-	st := wallState{SavedAt: time.Now(), Steps: e.steps, Hist: e.hist, Heat: e.heat}
+	e.mu.Lock()
+	head := wallState{SavedAt: time.Now(), Steps: maps.Clone(e.steps)}
 	for _, t := range e.track {
-		st.Tracks = append(st.Tracks, t)
+		c := *t
+		head.Tracks = append(head.Tracks, &c)
 	}
-	err := gob.NewEncoder(&raw).Encode(&st)
+	hist := append([]*wallTrack(nil), e.hist...)
+	heat := make(map[string]*heatRing, len(e.heat))
+	for k, r := range e.heat {
+		heat[k] = &heatRing{Step: r.Step, Cols: r.Cols}
+	}
 	e.mu.Unlock()
-	if err == nil {
-		zw := gzip.NewWriter(&buf)
-		if _, err = zw.Write(raw.Bytes()); err == nil {
-			err = zw.Close()
-		}
-	}
-	if err == nil {
-		tmp := e.statePath + ".tmp"
-		if err = os.WriteFile(tmp, buf.Bytes(), 0o644); err == nil {
-			err = os.Rename(tmp, e.statePath)
-		}
-	}
-	if err != nil {
+	if err := writeWallState(e.statePath, head, hist, heat); err != nil {
 		log.Printf("⚠️ 掛單牆存檔失敗:%v", err)
+	}
+}
+
+// writeWallState:第一塊是 head,後面每塊只帶一部分 Hist 或一個幣的 Heat;讀的時候一塊一塊併回來。
+func writeWallState(path string, head wallState, hist []*wallTrack, heat map[string]*heatRing) error {
+	tmp := path + ".tmp"
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	zw := gzip.NewWriter(f)
+	enc := gob.NewEncoder(zw)
+	if err := enc.Encode(&head); err != nil {
+		return err
+	}
+	for part := range slices.Chunk(hist, 2000) {
+		if err := enc.Encode(&wallState{Hist: part}); err != nil {
+			return err
+		}
+	}
+	for coin, r := range heat {
+		if err := enc.Encode(&wallState{Heat: map[string]*heatRing{coin: r}}); err != nil {
+			return err
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// readWallState 讀回所有分塊(舊版只有一塊,一樣讀得到)。
+func readWallState(path string) (wallState, error) {
+	st := wallState{Heat: map[string]*heatRing{}}
+	f, err := os.Open(path)
+	if err != nil {
+		return st, err
+	}
+	defer f.Close()
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		return st, err
+	}
+	dec := gob.NewDecoder(zr)
+	for first := true; ; first = false {
+		var c wallState
+		if err := dec.Decode(&c); err == io.EOF && !first {
+			return st, nil
+		} else if err != nil {
+			return st, err
+		}
+		if first {
+			st.SavedAt, st.Steps, st.Tracks = c.SavedAt, c.Steps, c.Tracks
+		}
+		st.Hist = append(st.Hist, c.Hist...)
+		maps.Copy(st.Heat, c.Heat)
 	}
 }
 
 // loadState 開機時載回存檔。還在的牆:存檔 15 分鐘內才接回(標 Restored,重啟後第一次掃到再確認)。
 func (e *wallsEngine) loadState(now time.Time) {
-	raw, err := os.ReadFile(e.statePath)
-	if err != nil {
+	st, err := readWallState(e.statePath)
+	if errors.Is(err, os.ErrNotExist) {
 		return
 	}
-	zr, err := gzip.NewReader(bytes.NewReader(raw))
 	if err != nil {
-		log.Printf("⚠️ 掛單牆存檔讀不了:%v", err)
-		return
-	}
-	var st wallState
-	if err := gob.NewDecoder(zr).Decode(&st); err != nil {
 		log.Printf("⚠️ 掛單牆存檔讀不了:%v", err)
 		return
 	}

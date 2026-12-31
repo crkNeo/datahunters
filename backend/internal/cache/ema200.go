@@ -253,7 +253,8 @@ func (s *Store) EMA200History(winMs int64, page, size int) EMA200HistResult {
 	}
 	var all []EMA200Event
 	if s.db != nil {
-		v, _ := ema200HistCache.get(fmt.Sprintf("%d", since), func() (any, error) { return s.db.loadEMA200Events(since), nil })
+		// 鍵用「時間窗」而不是「起點時間」:起點每次都不一樣,會每次都重撈、每次都多留一份
+		v, _ := ema200HistCache.get(fmt.Sprintf("%d", winMs), func() (any, error) { return s.db.loadEMA200Events(since), nil })
 		all, _ = v.([]EMA200Event)
 	} else if s.ema200 != nil {
 		s.ema200.mu.Lock()

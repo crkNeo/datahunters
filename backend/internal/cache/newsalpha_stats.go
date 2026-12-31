@@ -393,7 +393,7 @@ func (s *Store) NewsAlphaStats(winMs int64) NewsStats {
 		since = time.Now().UnixMilli() - winMs
 	}
 	if s.db != nil {
-		v, _ := naStatsCache.get(fmt.Sprint(since/60_000), func() (any, error) {
+		v, _ := naStatsCache.get(fmt.Sprint(winMs), func() (any, error) {
 			return computeNewsStats(s.db.loadNewsEvents(since, "", "", "", 0), since), nil
 		})
 		if st, ok := v.(NewsStats); ok {
@@ -454,7 +454,8 @@ func (s *Store) NewsAlphaEvents(winMs int64, page, size int, source, category, c
 	coin = strings.ToUpper(strings.TrimSpace(coin))
 	var all []NewsEvent
 	if s.db != nil {
-		key := fmt.Sprintf("%d|%s|%s|%s", since/10_000, source, category, coin)
+		// 鍵用「時間窗」而不是「起點時間」:起點每次都不一樣,會每次都重撈、每次都多留一份
+		key := fmt.Sprintf("%d|%s|%s|%s", winMs, source, category, coin)
 		v, _ := naHistCache.get(key, func() (any, error) { return s.db.loadNewsEvents(since, source, category, coin, 5000), nil })
 		all, _ = v.([]NewsEvent)
 		all = s.naOverlay(all)

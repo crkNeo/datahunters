@@ -61,3 +61,24 @@ func TestTTLCacheStaleOnError(t *testing.T) {
 		t.Fatalf("expected stale 'good', got %v, %v", v, err)
 	}
 }
+
+// 太久沒人要的鍵要丟掉(以前永遠不刪,鍵裡帶時間的快取會把記憶體吃光);還在用的要留著。
+func TestTTLCacheEvictsUnused(t *testing.T) {
+	c := newTTLCache(time.Millisecond)
+	c.keep = 60 * time.Millisecond
+	one := func() (any, error) { return 1, nil }
+	for i := 0; i < 500; i++ {
+		c.get(time.Duration(i).String(), one)
+	}
+	for i := 0; i < 10; i++ {
+		time.Sleep(15 * time.Millisecond)
+		c.get("hot", one)
+	}
+	if n := len(c.items); n != 1 {
+		t.Fatalf("還留著 %d 個鍵,應該只剩 hot", n)
+	}
+	// 過期但還在保留期內:上游失敗時仍回舊值
+	if v, err := c.get("hot", func() (any, error) { return nil, errors.New("down") }); err != nil || v.(int) != 1 {
+		t.Fatalf("stale-on-error: %v %v", v, err)
+	}
+}

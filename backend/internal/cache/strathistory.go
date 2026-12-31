@@ -265,7 +265,8 @@ func (s *Store) ScoreLogHistory(winMs int64, page, size int) ScoreLogResult {
 	if winMs > 0 {
 		since = time.Now().UnixMilli() - winMs
 	}
-	ck := fmt.Sprintf("%d", since)
+	// 鍵用「時間窗」而不是「起點時間」:起點每次都不一樣,會每次都重撈、每次都多留一份
+	ck := fmt.Sprintf("%d", winMs)
 	v, _ := scoreLogCache.get(ck, func() (any, error) { return s.db.loadScoreFiltered(since), nil })
 	all, _ := v.([]ScoreEvent)
 	total := len(all)

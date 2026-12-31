@@ -75,6 +75,7 @@ var defaultCoins = []string{
 
 func main() {
 	loadDotEnv(".env")
+	setupMemory()
 
 	coins := defaultCoins
 	if env := os.Getenv("COINS"); env != "" {

@@ -260,3 +260,36 @@ func TestWallHeatSaveLoadRestore(t *testing.T) {
 		t.Fatalf("null in %s", b)
 	}
 }
+
+// 分塊存檔:超過一塊的回看紀錄要全部讀回、順序不變;舊版(整包一塊)的存檔也要讀得到。
+func TestWallStateChunksAndOldFormat(t *testing.T) {
+	now := time.Now()
+	var hist []*wallTrack
+	for i := 0; i < 4500; i++ {
+		hist = append(hist, &wallTrack{Coin: "AAA", Side: "bid", Idx: int64(i), Last: now, End: "pulled"})
+	}
+	heat := map[string]*heatRing{}
+	for _, c := range []string{"AAA", "BBB", "CCC"} {
+		heat[c] = &heatRing{Step: 0.1, Cols: []heatCol{{T: now.Unix(), Mid: 1, Idx: []int32{5}, USD: []float32{9}}}}
+	}
+	head := wallState{SavedAt: now, Steps: map[string]float64{"AAA": 0.1}, Tracks: []*wallTrack{{Coin: "AAA", Side: "ask", Idx: 7}}}
+	check := func(path string) {
+		t.Helper()
+		st, err := readWallState(path)
+		if err != nil || !st.SavedAt.Equal(now) || st.Steps["AAA"] != 0.1 || len(st.Tracks) != 1 || len(st.Hist) != 4500 ||
+			st.Hist[4499].Idx != 4499 || len(st.Heat) != 3 || st.Heat["CCC"].Cols[0].USD[0] != 9 {
+			t.Fatalf("err %v hist %d heat %d tracks %d", err, len(st.Hist), len(st.Heat), len(st.Tracks))
+		}
+	}
+	dir := t.TempDir()
+	if err := writeWallState(dir+"/new", head, hist, heat); err != nil {
+		t.Fatal(err)
+	}
+	check(dir + "/new")
+	old := head
+	old.Hist, old.Heat = hist, heat
+	if err := writeWallState(dir+"/old", old, nil, nil); err != nil { // 舊格式 = 只有一塊
+		t.Fatal(err)
+	}
+	check(dir + "/old")
+}
